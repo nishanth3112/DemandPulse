@@ -22,6 +22,8 @@ FORBIDDEN_SUFFIXES = {
     ".tds",
     ".tdsx",
 }
+# Training logs (TensorBoard files from NeuralProphet and Lightning) are run output, not source.
+FORBIDDEN_DIRS = {"lightning_logs", "mlruns"}
 SECRET_PATTERNS = {
     "AWS access key id": re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b"),
     "AWS secret access key assignment": re.compile(
@@ -43,6 +45,8 @@ def check_file(path: Path, root: Path) -> list[str]:
     problems: list[str] = []
     if path.suffix.lower() in FORBIDDEN_SUFFIXES:
         problems.append(f"{rel}: forbidden file type {path.suffix}")
+    if FORBIDDEN_DIRS.intersection(rel.parts):
+        problems.append(f"{rel}: inside a run-output folder")
     size = path.stat().st_size
     if size > MAX_FILE_BYTES:
         problems.append(f"{rel}: {size} bytes exceeds {MAX_FILE_BYTES}")

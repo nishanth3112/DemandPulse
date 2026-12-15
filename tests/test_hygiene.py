@@ -31,6 +31,11 @@ def test_flags_data_file_types(tmp_path, name):
     assert any("forbidden file type" in p for p in check_repo(repo))
 
 
+def test_flags_training_log_folders(tmp_path):
+    repo = make_repo(tmp_path, {"lightning_logs/version_0/hparams.yaml": b"lr: 0.1\n"})
+    assert any("run-output folder" in p for p in check_repo(repo))
+
+
 def test_flags_oversized_files(tmp_path):
     repo = make_repo(tmp_path, {"big.txt": b"x" * (MAX_FILE_BYTES + 1)})
     assert any("exceeds" in p for p in check_repo(repo))

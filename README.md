@@ -14,7 +14,10 @@ The dataset is synthetic and historical. Results describe the dataset and histor
 | 3 | Forecasting and model evaluation | merged |
 | 4 | Revenue risk and decision intelligence | merged |
 | 5 | Streamlit dashboard | merged |
-| 6 | Production hardening and release | in review |
+| 6 | Production hardening and release | merged |
+
+Follow-ups since: a store explorer on the forecast page, light and dark themes, and a Tableau CSV
+export with a build guide.
 
 ## Try it in a few minutes (no AWS, no download)
 
@@ -125,7 +128,7 @@ For Tableau Public, `uv run demandpulse tableau export` writes tidy CSVs from th
 
 ## Stack
 
-Python 3.12, uv, Polars, DuckDB, PyArrow, Parquet, LightGBM, statsmodels, Streamlit, Plotly, pytest, Ruff, GitHub Actions. Greykite and NeuralProphet are planned for the forecasting phase and are not installed yet.
+Python 3.12, uv, Polars, DuckDB, PyArrow, Parquet, LightGBM, statsmodels, Streamlit, Plotly, pytest, Ruff, GitHub Actions. NeuralProphet and Greykite run in their own locked environments under `envs/`, because their pinned pandas and numpy versions clash with the main project.
 
 ## Setup
 
