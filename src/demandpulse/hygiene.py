@@ -6,7 +6,22 @@ import sys
 from pathlib import Path
 
 MAX_FILE_BYTES = 1_000_000
-FORBIDDEN_SUFFIXES = {".parquet", ".zip", ".gz", ".duckdb", ".pkl", ".joblib", ".pt", ".ckpt"}
+# Tableau workbooks and data sources are listed because a packaged workbook embeds the data.
+FORBIDDEN_SUFFIXES = {
+    ".parquet",
+    ".zip",
+    ".gz",
+    ".duckdb",
+    ".pkl",
+    ".joblib",
+    ".pt",
+    ".ckpt",
+    ".twb",
+    ".twbx",
+    ".hyper",
+    ".tds",
+    ".tdsx",
+}
 SECRET_PATTERNS = {
     "AWS access key id": re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b"),
     "AWS secret access key assignment": re.compile(

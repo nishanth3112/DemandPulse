@@ -31,3 +31,10 @@ data/work/
 data/app/
 data/tableau/
 data/demo/
+
+# Tableau workbooks embed the data
+*.twb
+*.twbx
+*.hyper
+*.tds
+*.tdsx

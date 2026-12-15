@@ -1,6 +1,8 @@
 import subprocess
 from pathlib import Path
 
+import pytest
+
 from demandpulse.hygiene import MAX_FILE_BYTES, check_repo
 
 # Built by concatenation so this file does not itself trip the guard.
@@ -23,8 +25,9 @@ def test_clean_repo_passes(tmp_path):
     assert check_repo(repo) == []
 
 
-def test_flags_data_file_types(tmp_path):
-    repo = make_repo(tmp_path, {"data/week.parquet": b"PAR1"})
+@pytest.mark.parametrize("name", ["data/week.parquet", "DemandPulse.twbx", "extract.hyper"])
+def test_flags_data_file_types(tmp_path, name):
+    repo = make_repo(tmp_path, {name: b"PAR1"})
     assert any("forbidden file type" in p for p in check_repo(repo))
 
 
