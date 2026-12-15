@@ -120,6 +120,7 @@ For Tableau Public, `uv run demandpulse tableau export` writes tidy CSVs from th
 | [docs/model-evaluation.md](docs/model-evaluation.md) | How well each model worked and what is not established |
 | [docs/case-study.md](docs/case-study.md) | A worked business example, labelled observed, backtest, scenario and hypothetical |
 | [docs/tableau.md](docs/tableau.md) | CSV export and build guide for a Tableau Public workbook |
+| [docs/tableau-handoff.md](docs/tableau-handoff.md) | Build plan, check values and hand-back rules for the Tableau workbook |
 | [docs/teardown.md](docs/teardown.md) | How to remove the AWS resources |
 
 ## Stack
