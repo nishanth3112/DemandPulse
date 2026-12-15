@@ -1,11 +1,13 @@
 import ast
+import json
+import shutil
 from pathlib import Path
 
 import pytest
 from streamlit.testing.v1 import AppTest
 
 import demandpulse.app as app_package
-from demandpulse.app.snapshot import APP_DATA_ENV
+from demandpulse.app.snapshot import APP_DATA_ENV, MANIFEST
 
 APP_DIR = Path(app_package.__file__).parent
 TIMEOUT = 90
@@ -170,6 +172,18 @@ def test_the_full_app_opens_on_the_overview_with_a_sidebar_window_picker():
     assert widget(at.sidebar.selectbox, "Comparison window").value == "window_vs_year_ago"
     widget(at.sidebar.selectbox, "Comparison window").set_value("window_vs_prior").run()
     assert not at.exception
+    assert not [i for i in at.info if "Demo data" in i.value]
+
+
+def test_a_synthetic_snapshot_is_labelled_as_demo_data(monkeypatch, app_snapshot_dir, tmp_path):
+    snapshot = tmp_path / "snapshot"
+    shutil.copytree(app_snapshot_dir, snapshot)
+    manifest = json.loads((snapshot / MANIFEST).read_text())
+    (snapshot / MANIFEST).write_text(json.dumps({**manifest, "synthetic": True}))
+    monkeypatch.setenv(APP_DATA_ENV, str(snapshot))
+    at = AppTest.from_file(str(APP_DIR / "main.py"), default_timeout=TIMEOUT).run()
+    assert not at.exception
+    assert [i for i in at.info if "Demo data" in i.value]
 
 
 BANNED = {"boto3", "botocore", "duckdb", "fsspec"}

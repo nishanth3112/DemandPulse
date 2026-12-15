@@ -13,6 +13,12 @@ DISCLAIMER = (
     "Synthetic, historical dataset. Revenue is the dataset's `spend`; it has no currency, cost, "
     "margin or promotion data, so nothing here is profit or a promotion effect."
 )
+DEMO_NOTE = (
+    "**Demo data.** Every number on these pages was invented by the project's synthetic data "
+    "generator to show how the dashboard works. None of it is a result from the dunnhumby dataset; "
+    "the real results are in the "
+    "[project docs](https://github.com/nishanth3112/DemandPulse/tree/main/docs)."
+)
 
 
 @st.cache_resource(show_spinner=False)

@@ -19,4 +19,6 @@ navigation = st.navigation(
 with st.sidebar:
     ui.brand(ui.snapshot().manifest["created_at"][:10])
     ui.comparison_picker()
+if ui.snapshot().manifest.get("synthetic"):
+    st.info(ui.DEMO_NOTE)
 navigation.run()

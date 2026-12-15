@@ -65,6 +65,7 @@ def test_the_snapshot_opens_and_has_no_basket_fact(demo):
     snapshot = Snapshot(demo.app_dir)
     assert snapshot.has("risk_windows_store")
     assert not snapshot.has("fct_basket")
+    assert snapshot.manifest["synthetic"] is True
 
 
 def test_every_dashboard_page_renders_on_the_demo_snapshot(demo, monkeypatch):
