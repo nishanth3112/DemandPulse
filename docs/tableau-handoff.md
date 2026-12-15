@@ -153,7 +153,7 @@ Data: `fact_forecast_accuracy`, `fact_forecast_vs_baseline`, `fact_forecast_netw
 | F1 Headline | `fact_forecast_accuracy` with `slice` = `level`, `slice_value` = `Series (store x category)`, `run` = Run. Show the lowest `wape` and its model, and the cut versus Seasonal naive as `1 - wape / wape(Seasonal naive)`. |
 | F2 Leaderboard | Same filters. Bars of `wape` by `model_label`, sorted ascending, coloured by model. Add `bias` and `mase_mean` as labels or tooltip. |
 | F3 Accuracy by level | `slice` = `level`. Columns `slice_value` in the order Series, Store, Category, Network; rows `wape`; colour by model. Forecasts summed to stores, categories and the network have smaller errors, which is the point of this sheet. |
-| F4 By horizon | `slice` = `horizon`; `slice_value` is `weeks 1-4`, `weeks 5-8`, `weeks 9-13` (sort in that order, not alphabetically). Lines or grouped bars of `wape` by model. |
+| F4 By horizon | `slice` = `horizon`; `slice_value` is `weeks 1-4`, `weeks 5-8`, `weeks 9-13`. Lines or grouped bars of `wape` by model. |
 | F5 By format | `slice` = `format`; `slice_value` is the store format (LS, MS, SS, XLS). |
 | F6 Improvement vs baseline | `fact_forecast_vs_baseline`, `run` = Run. Bar of `improvement` per `model_label`, error bars from `ci_low` to `ci_high` (a Gantt bar or a reference band works). `win_rate` in the tooltip. |
 | F7 Network forecast vs actual | `fact_forecast_network_week`, `run` = Run. Columns `week_start`, rows `forecast` (one line per model) and `MIN(actual)` (one line, colour `#0F172A`). Small multiples by `origin`. Do not start the axis at zero: the differences are a few percent. |
@@ -231,7 +231,7 @@ Data: `fact_risk_store_window`, `fact_risk_recommendations`, `fact_risk_ranking`
 |---|---|
 | R1 Stores at risk | `fact_risk_store_window`, `model` = `ensemble`, `origin` = Origin, `target_def` = Target. Top 20 stores by `relative_gap` (the gap as a share of target), bars of `forecast_shortfall`; tooltip `p_shortfall`, `target`, `forecast`, `store_region`, `store_format`. Use origins 91, 98 and 104 only: origins 78 and 85 have no `p_shortfall` or `revenue_at_risk`. |
 | R2 Where to look first | `fact_risk_recommendations` (ensemble, origin 104, 20 stores per target). Text table: `rank`, `store_code`, `forecast_gap`, `p_shortfall`, `dominant_driver`, `evidence`. Widen the `evidence` column; it is a sentence. |
-| R3 Ranking quality | `fact_risk_ranking`, `grain` = `store`, `target_def` = Target, `k_fraction` parameter (0.05, 0.10, 0.20; default 0.10). Bars of `precision` by `model_label`, one colour per model, for `score` = `relative_gap`, plus the `random` and `own_trend` rows as baselines. Exclude rows with no `precision` (24 rows). Tooltip: `recall`, `lift`, `capture`, `base_rate`. |
+| R3 Ranking quality | `fact_risk_ranking`, `grain` = `store`, `target_def` = Target, `k_fraction` parameter (0.05, 0.10, 0.20; default 0.10). Bars of `precision` by `model_label`, one colour per model, with `score` filtered to `relative_gap` and `random` (the Random rows have `score` = `random`); the `random` and `own_trend` rows are the baselines. Exclude rows with no `precision` (24 rows). Tooltip: `recall`, `lift`, `capture`, `base_rate`. |
 | R4 Scenarios | `fact_risk_scenarios`, `target_def` = Target, `scenario` filter (`traffic_+2%`, `basket_size_+2%`, `price_mix_+1%`, `all_three`). Per store: `gap_before` against `gap_after` (dumbbell, or paired bars); `meets_target` as a mark or label. |
 
 Required notes (this dashboard is the easiest to misread, so all four must be visible):
@@ -377,8 +377,6 @@ protected, so nothing reaches it without a PR. Before staging, run `git status` 
 - **Recommendations exist only for the ensemble at origin 104.** Don't wire the Origin parameter to R2.
 - **`shop_week` is not a date.** `200615` is fiscal year 2006, week 15. Join `fact_basket_mix` to
   `dim_date` on `shop_week` to get `week_start`.
-- **Horizon buckets sort wrongly by default.** `weeks 1-4`, `weeks 5-8`, `weeks 9-13` sort as
-  1, 5, 9 only if you set the order by hand.
 - **`XX` values in `fact_basket_mix`** mean the basket was not classified. Alias them as
   "Unclassified".
 - **The last cohort period is one week long.** Exclude `period_idx` = 30 from the retention heatmap.
