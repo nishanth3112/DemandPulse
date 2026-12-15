@@ -23,6 +23,7 @@ data/gold/
 artifacts/
 /models/
 mlruns/
+lightning_logs/
 
 # System and IDE
 .DS_Store
