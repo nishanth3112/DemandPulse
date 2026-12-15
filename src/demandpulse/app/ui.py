@@ -79,6 +79,8 @@ STYLE = """
   --dp-accent-2: #6366F1;
 }
 [data-testid="stToolbar"], .stAppDeployButton, #MainMenu { visibility: hidden; height: 0; }
+/* The sidebar opener sits in the hidden toolbar; without this a closed sidebar cannot reopen. */
+[data-testid="stExpandSidebarButton"] { visibility: visible; }
 .block-container { max-width: 1240px; padding-top: 2.2rem; padding-bottom: 4rem; }
 
 h1 { font-weight: 800; letter-spacing: -0.03em; font-size: 2.4rem; padding-bottom: .15rem;
@@ -103,7 +105,8 @@ h2, h3 { font-weight: 700; letter-spacing: -0.015em; }
 [data-testid="stAlert"] { border-radius: 14px; border: 1px solid var(--dp-line); }
 
 [data-testid="stSidebar"] { border-right: 1px solid var(--dp-line); }
-section[data-testid="stSidebar"] { min-width: 330px; }
+/* Open only: when collapsed it slides left by its own width, so a wider minimum shows a strip. */
+section[data-testid="stSidebar"][data-collapsed="false"] { min-width: 330px; }
 [data-testid="stSidebarNav"] a, [data-testid="stSidebarNavLink"] { border-radius: 10px;
   font-weight: 550; }
 [data-testid="stSidebarNavLink"][aria-current="page"] { background:

@@ -4,7 +4,7 @@ import streamlit as st
 
 from demandpulse.app import pages, ui
 
-st.set_page_config(page_title="DemandPulse", layout="wide", initial_sidebar_state="expanded")
+st.set_page_config(page_title="DemandPulse", layout="wide", initial_sidebar_state="auto")
 
 ui.inject_style()
 navigation = st.navigation(
