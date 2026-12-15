@@ -1,5 +1,8 @@
 # Tableau Public workbook: data export and build guide
 
+For the step-by-step build plan, check values and hand-back rules, see
+[tableau-handoff.md](tableau-handoff.md).
+
 The repo produces the data and this guide. You build and publish the workbook yourself in Tableau
 Public (free). Nothing in the repo has opened or built a workbook, so the sheet recipes below are
 a plan, not a verified result.
