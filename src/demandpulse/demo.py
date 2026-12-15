@@ -102,7 +102,7 @@ def run_demo(
     panel, _ = stage("panel_and_forecast", forecast)
     store_weeks = load_store_weeks(config)
     stage("risk", lambda: run_risk(store, panel, store_weeks, runs=[RUN]))
-    stage("export", lambda: export_snapshot(store, app_dir))
+    stage("export", lambda: export_snapshot(store, app_dir, synthetic=True))
     return DemoResult(root=root, app_dir=app_dir, data=data, seconds=seconds)
 
 

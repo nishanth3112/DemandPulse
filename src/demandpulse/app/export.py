@@ -139,8 +139,11 @@ def _forecast_summaries(store: Store) -> dict[str, pl.DataFrame]:
     }
 
 
-def export_snapshot(store: Store, out_dir: Path) -> dict[str, Any]:
-    """Copy everything the dashboard needs from the lake into `out_dir` and return the manifest."""
+def export_snapshot(store: Store, out_dir: Path, synthetic: bool = False) -> dict[str, Any]:
+    """Copy everything the dashboard needs from the lake into `out_dir` and return the manifest.
+
+    `synthetic` marks a snapshot built from invented data, so the dashboard can say so.
+    """
     out_dir.mkdir(parents=True, exist_ok=True)
     (out_dir / MANIFEST).unlink(missing_ok=True)
     rows: dict[str, int] = {}
@@ -173,6 +176,7 @@ def export_snapshot(store: Store, out_dir: Path) -> dict[str, Any]:
     gold_manifest = json.loads(store.read_bytes("gold/_manifest.json"))
     manifest = {
         "created_at": datetime.now(UTC).isoformat(timespec="seconds"),
+        "synthetic": synthetic,
         "tables": rows,
         "gold": {
             key: gold_manifest[key]

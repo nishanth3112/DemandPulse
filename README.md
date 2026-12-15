@@ -41,6 +41,17 @@ docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD/data/demo:/demo
 docker run --rm -p 8501:8501 -v "$PWD/data/demo/lake/app:/data/app:ro" demandpulse
 ```
 
+## Public demo
+
+The hosted demo runs `streamlit_app.py`, which builds the synthetic demo data when the app starts
+(a few seconds) and opens the dashboard on it. Every page says it is showing invented data. The
+real results stay out of the hosted app because it is not confirmed that the dataset's terms
+allow publishing them; they are in [docs/](docs/).
+
+To host it on Streamlit Community Cloud: create an app from this repository, branch `main`, main
+file `streamlit_app.py`, Python 3.12. Dependencies install from `uv.lock`. Run
+`uv run streamlit run streamlit_app.py` to see the same thing locally.
+
 ## Dataset
 
 Source: [dunnhumby source files](https://www.dunnhumby.com/source-files/). About 300M transaction rows, 47M baskets, ~500K customers, ~5,000 products, ~760 stores and 117 fiscal weeks, delivered as weekly files in nine zips plus samples.
