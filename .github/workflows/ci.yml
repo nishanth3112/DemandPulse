@@ -94,23 +94,25 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Build the dashboard image
+      - name: Build the pipeline image
         run: docker build -t demandpulse:ci .
 
-      - name: Run the pipeline demo inside the image
+      - name: Run the demo and the web export inside the image
         run: |
-          mkdir -p "$RUNNER_TEMP/demo"
-          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp \
-            -v "$RUNNER_TEMP/demo:/demo" --entrypoint demandpulse \
-            demandpulse:ci demo --out /demo/lake --stores 34
+          mkdir -p "$RUNNER_TEMP/work"
+          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -v "$RUNNER_TEMP/work:/work" \
+            demandpulse:ci demo --out /work/demo --stores 34
+          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -v "$RUNNER_TEMP/work:/work" \
+            demandpulse:ci web export --snapshot /work/demo/app --out /work/web
 
-      - name: Serve the dashboard from the demo snapshot
+      - name: Check the export wrote a valid synthetic manifest
         run: |
-          docker run -d --name dashboard -p 8501:8501 \
-            -v "$RUNNER_TEMP/demo/lake/app:/data/app:ro" demandpulse:ci
-          for i in $(seq 1 30); do
-            curl -fsS http://localhost:8501/_stcore/health && exit 0
-            sleep 2
-          done
-          docker logs dashboard
-          exit 1
+          python3 - "$RUNNER_TEMP/work/web" <<'PY'
+          import json, pathlib, sys
+          out = pathlib.Path(sys.argv[1])
+          m = json.loads((out / "manifest.json").read_text())
+          assert m["synthetic"] is True and m["schema_version"] == 1, m
+          missing = [f for f in m["files"] if not (out / f).exists()]
+          assert not missing, missing
+          print("manifest ok:", len(m["files"]), "files")
+          PY

@@ -275,12 +275,15 @@ def _run_demo(args: argparse.Namespace) -> int:
         return 2
     result = run_demo(args.out, stores=args.stores, seed=args.seed)
     print(render_timings(result))
-    print(f"\nOpen the dashboard on this synthetic data:\n  {_dashboard_command(result.app_dir)}")
+    print(f"\nOpen the web dashboard on this synthetic data:\n{_web_steps(result.app_dir)}")
     return 0
 
 
-def _dashboard_command(app_dir: Path) -> str:
-    return f"DEMANDPULSE_APP_DATA={app_dir} uv run streamlit run src/demandpulse/app/main.py"
+def _web_steps(app_dir: Path) -> str:
+    return (
+        f"  uv run demandpulse web export --snapshot {app_dir} --out web/public/data\n"
+        "  cd web && npm ci && npm run dev"
+    )
 
 
 def _run_benchmark(args: argparse.Namespace) -> int:

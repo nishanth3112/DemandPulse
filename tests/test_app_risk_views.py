@@ -1,7 +1,7 @@
 import polars as pl
 import pytest
 
-from demandpulse.app import risk_charts, risk_views
+from demandpulse.app import risk_views
 from demandpulse.app.snapshot import Snapshot
 
 TARGET = "flat_yoy"
@@ -133,26 +133,3 @@ def test_custom_scenario_with_no_gap_does_not_divide_by_zero():
     stores = pl.DataFrame({"store_code": ["A"], "forecast": [100.0], "target": [90.0]})
     _, totals = risk_views.custom_scenario(stores, 0.0, 0.0, 0.0)
     assert totals["gap_closed_share"] == 0.0
-
-
-def test_risk_and_forecast_charts_build(snap, forecast_tables):
-    table = stores_at_risk(snap)
-    reliability = pl.DataFrame(snap.json("risk_classifier_store")[TARGET]["reliability"])
-    rows, _ = risk_views.custom_scenario(
-        table.select("store_code", "forecast", "target"), 0.02, 0, 0
-    )
-    lines = risk_views.network_forecast(
-        snap.table("forecast_network_weeks"), "main", 104, ["ensemble"]
-    )
-    figures = [
-        risk_charts.forecast_chart(lines),
-        risk_charts.accuracy_chart(risk_views.accuracy_by_level(forecast_tables, "main")),
-        risk_charts.at_risk_chart(table),
-        risk_charts.at_risk_chart(stores_at_risk(snap, origin=78)),
-        risk_charts.ranking_chart(
-            risk_views.ranking_view(snap.table("risk_ranking_summary_store"), TARGET, 0.1)
-        ),
-        risk_charts.reliability_chart(reliability),
-        risk_charts.scenario_chart(rows),
-    ]
-    assert all(len(fig.data) >= 1 for fig in figures)

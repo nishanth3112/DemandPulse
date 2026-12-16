@@ -10,6 +10,7 @@ data
 envs
 tests
 docs
+web
 lightning_logs
 PROGRESS.md
 CLAUDE.md

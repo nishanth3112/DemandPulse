@@ -8,12 +8,13 @@ from demandpulse.demo import DemoResult, render_benchmark
 from demandpulse.synthetic import SyntheticSummary
 
 
-def test_demo_builds_the_lake_prints_timings_and_the_dashboard_command(tmp_path, capsys):
+def test_demo_builds_the_lake_prints_timings_and_the_web_steps(tmp_path, capsys):
     out = tmp_path / "demo"
     assert cli.main(["demo", "--out", str(out), "--stores", "34"]) == 0
     text = capsys.readouterr().out
     assert "| total |" in text
-    assert f"DEMANDPULSE_APP_DATA={out / 'app'} uv run streamlit run" in text
+    assert f"uv run demandpulse web export --snapshot {out / 'app'} --out web/public/data" in text
+    assert "cd web && npm ci && npm run dev" in text
     assert Snapshot(out / "app").has("risk_windows_store")
 
 

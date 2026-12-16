@@ -4,7 +4,7 @@ from pathlib import Path
 import polars as pl
 import pytest
 
-from demandpulse.app import charts, views
+from demandpulse.app import views
 from demandpulse.app.snapshot import Snapshot
 
 WINDOW = "window_vs_year_ago"
@@ -164,52 +164,3 @@ def test_retention_matrix_orders_periods_numerically(snap):
     matrix = views.retention_matrix(snap.table("mart_customer_cohort"))
     assert matrix.columns == ["cohort_period", "0", "1", "2", "3"]
     assert matrix["0"].to_list() == [1.0, 1.0, 1.0]
-
-
-def test_every_chart_builds_from_the_views(snap):
-    weeks = views.weekly_trend(snap.table("store_week"))
-    bridge = views.revenue_bridge(snap.table("mart_revenue_variance_region"), WINDOW)
-    contribution = views.category_contribution(snap.table("mart_category_benchmark"), WINDOW)
-    regions = views.region_table(snap.table("mart_region_benchmark"), WINDOW)
-    card = views.scorecard(snap.table("mart_store_scorecard"), WINDOW)
-    detail = views.store_detail(
-        snap.table("mart_store_scorecard"),
-        snap.table("mart_revenue_variance_store"),
-        snap.table("store_week"),
-        "S01",
-        WINDOW,
-    )
-    figures = [
-        charts.trend_chart(weeks),
-        charts.trend_chart(weeks, "baskets", "Baskets"),
-        charts.bridge_chart(bridge),
-        charts.contribution_chart(contribution),
-        charts.growth_bars(regions, "store_region", "lfl_revenue_growth", "LFL growth"),
-        charts.store_scatter(card),
-        charts.driver_chart(detail.drivers),
-        charts.segment_chart(views.segment_table(snap.table("mart_rfm_segment_summary"))),
-        charts.heatmap(
-            views.trading_matrix(snap.table("mart_trading_pattern"), "LS"), "Hour", "Weekday"
-        ),
-        charts.heatmap(
-            views.region_mix_matrix(snap.table("mart_region_category_mix"), WINDOW),
-            "Category",
-            "Region",
-            centered=True,
-        ),
-        charts.heatmap(
-            views.retention_matrix(snap.table("mart_customer_cohort")),
-            "Periods since first purchase",
-            "Cohort",
-            percent=True,
-        ),
-    ]
-    assert all(len(fig.data) >= 1 for fig in figures)
-
-
-def test_bridge_chart_marks_totals_as_absolute(snap):
-    bridge = views.revenue_bridge(snap.table("mart_revenue_variance_region"), WINDOW)
-    measures = charts.bridge_chart(bridge).data[0].measure
-    assert measures[0] == "absolute"
-    assert measures[-1] == "absolute"
-    assert set(measures[1:-1]) == {"relative"}

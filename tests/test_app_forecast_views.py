@@ -1,7 +1,7 @@
 import polars as pl
 import pytest
 
-from demandpulse.app import forecast_charts, forecast_views
+from demandpulse.app import forecast_views
 from demandpulse.app.snapshot import Snapshot
 
 RUN, ORIGIN, STORE = "main", 104, "S03"
@@ -89,14 +89,3 @@ def test_rank_is_one_for_the_most_accurate_store(weeks):
     assert rank["rank"] == 1
     assert rank["of"] == by_store.height
     assert rank["median_wape"] == pytest.approx(by_store["wape"].median())
-
-
-def test_charts_build(snap, weeks):
-    series = forecast_views.store_series(
-        weeks, snap.table("store_week"), RUN, ORIGIN, STORE, ["ensemble"]
-    )
-    start = snap.table("dim_date").filter(pl.col("week_idx") == ORIGIN)["week_start"][0]
-    assert len(forecast_charts.store_series_chart(series, start).data) == 2
-    by_store = forecast_views.wape_by_store(weeks, RUN, ORIGIN, "ensemble")
-    assert len(forecast_charts.wape_distribution_chart(by_store, 0.1).data) == 1
-    assert len(forecast_charts.wape_distribution_chart(by_store, None).layout.shapes) == 0
