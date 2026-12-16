@@ -10,7 +10,7 @@ Retail revenue and demand intelligence platform on the dunnhumby "Let's Get Sort
 - Typed where useful, independently testable. No placeholder implementations presented as complete.
 
 ## Technical Constraints
-- Python 3.12, uv, Polars, DuckDB, PyArrow, Parquet, LightGBM, Streamlit, Plotly.
+- Python 3.12, uv, Polars, DuckDB, PyArrow, Parquet, LightGBM, a Vite + React + TypeScript site in `web/` (Tailwind, shadcn/ui, Recharts, Framer Motion).
 - Target 16 GB RAM and ~50 GB free disk: stream/lazy only, never load the full dataset. Raw zips and CSVs are streamed over HTTP and never written to local disk.
 - Bronze/Silver Parquet lives in a private S3 bucket (`DEMANDPULSE_S3_BUCKET`, AWS profile `demandpulse`, us-east-1). Keep within the AWS Free Tier credit; no other paid services.
 - Raw data, secrets, credentials, models, and generated artifacts stay out of Git (`data/`, `artifacts/`, `models/`, `.env`). Never paste credentials into chat or files in the repo.

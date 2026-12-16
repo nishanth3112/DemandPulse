@@ -1,7 +1,7 @@
 """Page-ready JSON for the web dashboard, built from the dashboard snapshot only.
 
 The site is static: it filters, sorts and runs the scenario arithmetic, nothing else, so every
-number it shows is shaped here by the same view functions the Streamlit dashboard used. This reads
+number it shows is shaped here by the same view functions that back the snapshot tests. This reads
 the snapshot folder (never the lake) and holds no credentials. Row sets are written as
 {"columns": [...], "rows": [[...]]}, which is about half the size of one object per row; floats are
 rounded and NaN becomes null so browsers can parse the result. The manifest is written last, so a

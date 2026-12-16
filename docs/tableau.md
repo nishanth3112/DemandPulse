@@ -77,11 +77,11 @@ Notes on the shapes:
 ## Building the workbook
 
 Use one data source per theme and relate tables on the keys above (Tableau relationships), or
-connect each CSV and keep dashboards separate. Four dashboards mirror the Streamlit pages.
+connect each CSV and keep dashboards separate. Four dashboards mirror the web dashboard's pages.
 
-Palette (same as the app): teal `#0F766E` for the model or measure of interest, slate `#94A3B8`
-for context, green `#15803D` and orange-red `#C2410C` only where up or down carries meaning,
-indigo `#6366F1`, amber `#F59E0B`, pink `#EC4899` for the other models. Give each model the same
+Palette (the web dashboard's light theme): teal `#0F766E` for the model or measure of interest, slate `#667085`
+for context, green `#047857` and rose `#BE123C` only where up or down carries meaning,
+indigo `#6366F1`, amber `#F59E0B`, pink `#EC4899`, cyan `#22D3EE`, violet `#A78BFA` for the other models. Give each model the same
 colour on every sheet. As far as I know Tableau Public has no dark mode, so build the light version.
 
 ### 1. Forecast performance

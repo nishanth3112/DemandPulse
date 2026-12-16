@@ -2,7 +2,7 @@
 
 Targets here are hypothetical (last year's revenue, flat or grown by network growth) and every
 window is historical, so the "realised" columns are hindsight from the backtest, not live
-tracking. Functions are pure so they can be tested without Streamlit.
+tracking. Functions are pure so they can be tested without a UI framework.
 """
 
 import polars as pl

@@ -1,76 +1,109 @@
 # Executive dashboard
 
-A Streamlit app over the Gold marts, the forecast comparison and the revenue-risk outputs.
+A static site in `web/` over the Gold marts, the forecast comparison and the revenue-risk outputs.
+The demo (invented data) is hosted on Vercel; the real data runs only on your machine.
+
+## Run it
+
+Demo data:
+
+```bash
+uv run demandpulse demo --out data/demo
+uv run demandpulse web export --snapshot data/demo/app --out web/public/data
+cd web && npm ci && npm run dev
+```
+
+Real data, locally:
 
 ```bash
 uv run demandpulse app export                           # lake -> data/app (about 5 MB, once)
-uv run streamlit run src/demandpulse/app/main.py        # open the dashboard
+uv run demandpulse web export --snapshot data/app --out web/public/data
+cd web && npm run dev
 ```
 
-`DEMANDPULSE_APP_DATA` points the app at a different snapshot folder (default `data/app`).
-
-## How it gets its data
-
-The app never touches S3, DuckDB or the basket fact, and holds no credentials. `app export`
-copies a fixed list of small tables out of the lake into a local folder of Parquet files plus a
-`snapshot.json` manifest, and the app reads only that folder through `app/snapshot.py`.
-
-- **Exported:** the Gold dimensions and marts (store scorecard, region and category benchmarks,
-  revenue variance, RFM and cohorts, trading pattern, basket mix), weekly store revenue / baskets
-  / units, forecast comparison tables for the `main` and `robustness` runs, network-level and
-  per-store forecast against actual by week (store totals only, categories summed away), and every `risk/` output.
-- **Never exported:** `fct_basket` and `fct_store_category_week`. A test checks the snapshot
-  contains neither, and another checks the app modules cannot import `boto3`, `duckdb`, the
-  storage, ingest or warehouse layers, or mention `fct_basket`.
-- The manifest is written last, so a failed export leaves a folder the app refuses to open and
-  points at the command that fixes it.
-
-The export code lives in `app/export.py` and is never imported by the app itself.
+`DEMANDPULSE_APP_DATA` points the exports at a different snapshot folder (default `data/app`).
+Never commit or deploy a real-data export: `web/public/data/` is gitignored, and CI and the deploy
+workflow build only the demo data. The dataset's terms for publishing results are unconfirmed.
 
 ## Pages
 
 | Page | What it shows |
 |---|---|
-| Executive overview | Network revenue, like-for-like growth, baskets and basket value for a chosen comparison window; weekly trend with region/format filters; revenue bridge (traffic, basket size, price/mix, trading weeks, new and closed stores); category contribution; basket missions; trading pattern heatmap. |
-| Stores and regions | Region like-for-like growth and category mix; filterable store scorecard (region, format, like-for-like only, search); growth scatter; single-store drilldown with weekly history and revenue-driver split. |
-| Forecast accuracy | Model leaderboard per run, accuracy at series / store / category / network level, network forecast against actual for any origin and model. Store explorer: pick any store (filter by region and format) and origin to see its weekly revenue history, then actual against each chosen model's forecast, with the store's WAPE and bias per model and where it ranks among all stores. |
-| Revenue risk | Hypothetical targets by origin and model; riskiest stores with probability, revenue below target and (for the backtest) what really happened; ranking evidence against the own-trend and random baselines; classifier verdict and reliability; scenario planner. |
-| Customers | RFM segments and cohort retention, stated as loyalty-card baskets only, with the loyalty share of revenue shown. |
+| `/` Overview | KPI cards with sparklines (revenue, like-for-like, baskets, average basket, stores trading); weekly revenue with region and format filters and the compared weeks shaded; revenue bridge; region growth; category contribution; region x category heatmap; trading pattern; basket missions. |
+| `/stores` | Searchable, sortable store scorecard with region and format filters; a row opens the store drawer. |
+| `/forecasts` | Run switch; model leaderboard; accuracy by level, horizon and format; improvement over the baseline; network forecast against actual; store explorer (store, origin, model). |
+| `/risk` | Target, origin and model controls with the hypothetical-target and hindsight notes always visible; at-risk stores; where to look first; ranking quality against the random and own-trend baselines; classifier verdict; scenario planner. |
+| `/customers` | RFM segments by customer and revenue share, segment table and cohort retention, for loyalty-card baskets only. |
+| `/compare` | Two to four stores side by side: KPI table, overlaid weekly trends, forecast error per store. |
+| `/methodology` | The pipeline from source zips to the export, how forecasts are scored, and the caveats. |
 
-The comparison window (last 13 weeks against a year earlier, against the previous 13 weeks, or
-52 weeks against the prior 52) is a sidebar control shared by the pages that use it.
+The comparison window (last 13 weeks against a year earlier, against the previous 13 weeks, or 52
+weeks against the prior 52) is chosen in the top bar and applies to the pages that use it.
 
-## Design notes
+## Features
 
-- All table logic is in `app/views.py` and `app/risk_views.py` as plain Polars functions, and
-  chart builders are in `app/charts.py` and `app/risk_charts.py`, so each is unit tested without
-  a browser. `app/pages.py` only lays them out.
-- The risk page repeats the framing of [revenue-risk.md](revenue-risk.md): targets are
-  hypothetical, the windows are historical, "actually missed" is hindsight, the probabilities
-  rank stores but are not calibrated chances, and the classifier verdict is computed from the
-  stored Brier scores rather than written in advance.
-- Revenue is the dataset's `spend`. It has no currency, cost, margin or promotions, so nothing
-  on the dashboard is labelled profit, margin or promotion lift.
-- Colour carries meaning only for growth up (green) and down (orange-red), and values are always
-  labelled as well.
+- **Command palette** (⌘K / Ctrl+K): jump to pages or stores, switch theme or window, start the story.
+- **Filters in the URL:** window, region, format, run, origin, model, target and the selected or
+  compared stores are query parameters, so a link reproduces a view and Back undoes a filter.
+- **Store drawer:** opens from any store; KPIs against format peers, weekly trend, latest forecast
+  against actual, risk status, and shortcuts to add the store to a comparison or open it in forecasts.
+- **CSV download** from every table: the rows on screen, with the filters in the file name.
+- **Guided story:** six steps through the revenue dip, bridge, regions, forecast accuracy, at-risk
+  stores and the scenario planner, with captions filled from the data.
+- **Store comparison:** two to four stores on `/compare`, kept in the URL.
 
-## Testing
+## How data gets there
 
-Streamlit's `AppTest` runs every page against a snapshot exported from a synthetic lake (the real
-risk pipeline plus fake Gold marts with the real schemas). The tests drive the widgets: window
-selection, filters, origin and target changes, the scenario sliders, and the missing-snapshot
-error. They also run the full app entry point.
+```
+snapshot (Parquet)  ->  web export  ->  JSON in web/public/data  ->  zod-validated in the browser
+```
+
+Python shapes, React shows. `web_export.py` builds every table with the same view functions the
+dashboard used before (`app/views.py`, `risk_views.py`, `forecast_views.py`), reading only the
+snapshot, never the lake. The browser filters, sorts and runs the scenario arithmetic, and checks
+each file against a zod schema, so a changed export fails loudly. The manifest is written last, so a
+folder without one is an unfinished export, and the site says so.
+
+The snapshot holds the Gold dimensions and marts, the forecast comparison tables, network and
+per-store forecast against actual by week (store totals only) and every `risk/` output. It never
+holds `fct_basket` or `fct_store_category_week`; tests check that, and that the app modules cannot
+import `boto3`, `duckdb` or the storage, ingest and warehouse layers.
+
+## Design
+
+- **Midnight analytics:** dark by default, with a light mode. The theme toggle fades colours.
+- **Expressive motion:** cards rise in turn, numbers count up, chart lines draw in. All motion is off
+  under `prefers-reduced-motion`.
+- **Breakpoints:** phone (under 768 px, with stacked cards instead of tables), tablet (an icon rail),
+  desktop (full sidebar) and wide screens (content centred at a maximum width).
+- Revenue is the dataset's `spend`. It has no currency, cost, margin or promotions, so nothing is
+  labelled profit, margin or promotion lift.
+- Colour carries meaning only for growth up and down, and values are always labelled as well.
+
+## Tests
+
+- **Vitest:** formatting, scenario arithmetic, URL state with invalid values, CSV building, story
+  captions, components and zod parsing of the exported demo JSON.
+- **Playwright** at 390, 820, 1440 and 1920 px in dark and light: every page loads without console
+  errors or horizontal overflow, and the drawer, palette, story and comparison work.
+- **axe** accessibility scan at 1440 px in both themes.
+- **Bundle budget:** the first-load JavaScript (entry script and preloads, gzipped) must stay under
+  250,000 bytes; `npm run check:bundle` fails CI above it.
+- **Python:** the web export and its contract on the demo snapshot are tested in `tests/`.
 
 ## Limitations
 
 - The store explorer shows store-level totals only. Store x category forecasts are not exported, so
   there is no category-level series view. Stores with no revenue in the forecast weeks (closures)
   show undefined error rates, and stores with no forecast rows are not listed.
-- The tests cover behaviour and data, not appearance. Layout, spacing and chart readability have
-  not been checked in a browser by the automated tests, so look at each page when you first run it.
-- The snapshot is a point-in-time copy. Re-run `app export` after rebuilding Gold or the risk
-  outputs; the sidebar shows the snapshot date.
-- Store x category risk results appear as backtest evidence only. The store x category windows
-  are not exported, so there is no category-level risk table or recommendation list.
-- Store-level revenue-driver splits need a full 13 trading weeks in both windows, so a store that
-  was closed for part of the window shows no split.
+- The risk page repeats the framing of [revenue-risk.md](revenue-risk.md): targets are hypothetical,
+  the windows are historical, "actually missed" is hindsight, the probabilities rank stores but are
+  not calibrated chances, and the classifier verdict is computed from the stored Brier scores.
+- Store x category risk results appear as backtest evidence only; there is no category-level risk
+  table or recommendation list.
+- Customer views cover loyalty-card baskets only.
+- Store-level revenue-driver splits need a full 13 trading weeks in both windows, so a store that was
+  closed for part of the window shows no split.
+- The snapshot is a point-in-time copy. Re-run `app export` and `web export` after rebuilding Gold or
+  the risk outputs.
+- The hosted demo shows invented data, which says nothing about the real dataset.

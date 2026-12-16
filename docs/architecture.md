@@ -33,7 +33,9 @@ Gold     DuckDB builds dimensions and marts from Silver, 24 validation checks (S
    v                                                         |
 snapshot export  (small marts + forecast + risk tables, about 5 MB, local)  <--+
    v
-Streamlit dashboard (reads only the snapshot, no credentials)
+web export  (JSON, demo or local real data)
+   v
+React site  (static, no credentials; reads only that JSON)
 ```
 
 `demandpulse demo` runs everything from Silver onward on synthetic data in a local folder, with no
@@ -49,7 +51,9 @@ AWS, which is also what the end-to-end test does.
 | `forecasting/` | Panel and eligibility rules, backtest harness, metrics, models, runner and report |
 | `forecasting/models/` | Baselines, ETS, LightGBM; Greykite and NeuralProphet through subprocess workers |
 | `risk/` | Targets, shortfall probability, ranking backtest, classifier, scenarios, recommendations |
-| `app/` | Snapshot export and loader, view logic, chart builders, Streamlit pages |
+| `app/` | Snapshot, export and views (plain Polars functions); no UI code |
+| `web_export.py` | Page-ready JSON for the site, built from the snapshot with the `app/` views |
+| `web/` | The React site: Vite, TypeScript, Tailwind, shadcn/ui, Recharts; Vitest and Playwright tests |
 | `synthetic.py`, `demo.py` | Invented Silver data and the end-to-end demo and benchmark |
 | `storage.py`, `config.py` | One `Store` interface over S3 and a local folder; settings from the environment |
 | `cli.py` | The `demandpulse` command |
@@ -101,8 +105,10 @@ folder in tests.
 - About 500 unit and end-to-end tests run in CI. Coverage is gated at 90% (it was 96% when the gate
   was added). Tests marked `integration` hit the real CDN and are opt-in.
 - The end-to-end test builds a synthetic lake, runs every stage, validates Gold with its 24 checks,
-  and renders every dashboard page with Streamlit's `AppTest`.
-- CI also builds the dashboard image, runs the demo inside it and checks the server's health.
+  and builds the web export from the demo snapshot and checks it. The site has Vitest unit tests and
+  Playwright browser tests (four widths, both themes, an axe scan and a bundle-size budget).
+- CI also has a `web` job for the site, and builds the pipeline image, runs the demo and the web
+  export inside it and checks the export's manifest.
 - Branch protection: pull request and passing CI required on `main`, no force push.
 
 ## Security

@@ -56,11 +56,12 @@ about 5 MB) through a private channel. Put it at `DemandPulse/data/app/`, then:
 
 ```bash
 uv run demandpulse tableau export          # writes data/tableau/: 23 CSVs, about 40 MB
-uv run streamlit run src/demandpulse/app/main.py   # optional: the Streamlit app on the same data
+# optional: the web dashboard on the same data (demo data shown; use data/app for the real data)
+uv run demandpulse web export --snapshot data/demo/app --out web/public/data && cd web && npm run dev
 ```
 
-`data/` is gitignored, so nothing you put there can be committed by accident. Keep the Streamlit
-app open while you build. It shows the same numbers, so you can compare any sheet with the matching
+`data/` is gitignored, so nothing you put there can be committed by accident. Keep the web
+dashboard open while you build. It shows the same numbers, so you can compare any sheet with the matching
 page.
 
 ## 4. The data in five minutes
@@ -80,7 +81,7 @@ customer or product rows leave the pipeline.
 | Target | Hypothetical revenue target for the risk pages: `flat_yoy` or `trailing_growth` | risk facts |
 | Category | Product hierarchy level 30, codes such as `G00004`. The data has no product names | category facts |
 
-Comparisons (`dim_comparison`). The Streamlit app defaults to the first, so use it as your default:
+Comparisons (`dim_comparison`). The web dashboard defaults to the first, so use it as your default:
 
 | `comparison` | Label | Current weeks | Base weeks |
 |---|---|---|---|
@@ -89,27 +90,27 @@ Comparisons (`dim_comparison`). The Streamlit app defaults to the first, so use 
 | `year_vs_prior_year` | Last 52 weeks vs the 52 weeks before | 66-117 | 14-65 |
 
 Models and their colours. Use these on every sheet, so a model never changes colour between
-dashboards. They are the Streamlit app's colours.
+dashboards. They are the web dashboard's colours (light theme, from `web/src/styles/globals.css` and `web/src/components/charts/models.ts`).
 
 | `model` | `model_label` | Colour | In accuracy tables | In weekly forecast tables | In risk tables |
 |---|---|---|---|---|---|
 | `ensemble` | Ensemble | `#0F766E` | yes | yes | yes (the risk model) |
-| `ensemble_baselines` | Ensemble (baselines only) | `#5EEAD4` | yes | no | no |
+| `ensemble_baselines` | Ensemble (baselines only) | `#22D3EE` | yes | no | no |
 | `lightgbm` | LightGBM | `#6366F1` | yes | yes | yes |
-| `lightgbm_v2` | LightGBM v2 | `#A5B4FC` | yes | no | no |
+| `lightgbm_v2` | LightGBM v2 | `#A78BFA` | yes | no | no |
 | `seasonal_naive` | Seasonal naive | `#F59E0B` | yes | yes | yes |
 | `trailing_mean_13` | 13-week trailing mean | `#EC4899` | yes | yes | yes |
-| `own_trend` | Own-trend baseline | `#94A3B8` | no | no | yes |
-| `random` | Random | `#94A3B8` | no | no | ranking only |
+| `own_trend` | Own-trend baseline | `#667085` | no | no | yes |
+| `random` | Random | `#667085` | no | no | ranking only |
 
-Colour all actual (observed) values `#0F172A`.
+Colour all actual (observed) values `#0B1220`.
 
 ## 5. Workbook standards
 
-- **Size.** Every dashboard fixed at 1400 x 900, light background `#F7F9FB`, worksheets on white.
-- **Palette.** Teal `#0F766E` for the measure of interest, slate `#94A3B8` for context, green
-  `#15803D` and orange-red `#C2410C` only where up or down carries meaning. Diverging colours run
-  orange-red, then near-white `#F8FAFC`, then teal. Never use colour as the only signal: label values.
+- **Size.** Every dashboard fixed at 1400 x 900, light background `#F6F7F9`, worksheets on white.
+- **Palette.** Teal `#0F766E` for the measure of interest, slate `#667085` for context, green
+  `#047857` and rose `#BE123C` only where up or down carries meaning. Diverging colours run
+  rose, then near-white `#F8FAFC`, then teal. Never use colour as the only signal: label values.
 - **Numbers.** Revenue: Number (Custom), display units Millions (M), 2 decimals, no prefix. Rates and
   growth: Percentage, 1 decimal (every rate in the CSVs is a fraction, so 0.178 shows as 17.8%).
   Counts: Number with thousands separators.
@@ -156,7 +157,7 @@ Data: `fact_forecast_accuracy`, `fact_forecast_vs_baseline`, `fact_forecast_netw
 | F4 By horizon | `slice` = `horizon`; `slice_value` is `weeks 1-4`, `weeks 5-8`, `weeks 9-13`. Lines or grouped bars of `wape` by model. |
 | F5 By format | `slice` = `format`; `slice_value` is the store format (LS, MS, SS, XLS). |
 | F6 Improvement vs baseline | `fact_forecast_vs_baseline`, `run` = Run. Bar of `improvement` per `model_label`, error bars from `ci_low` to `ci_high` (a Gantt bar or a reference band works). `win_rate` in the tooltip. |
-| F7 Network forecast vs actual | `fact_forecast_network_week`, `run` = Run. Columns `week_start`, rows `forecast` (one line per model) and `MIN(actual)` (one line, colour `#0F172A`). Small multiples by `origin`. Do not start the axis at zero: the differences are a few percent. |
+| F7 Network forecast vs actual | `fact_forecast_network_week`, `run` = Run. Columns `week_start`, rows `forecast` (one line per model) and `MIN(actual)` (one line, colour `#0B1220`). Small multiples by `origin`. Do not start the axis at zero: the differences are a few percent. |
 | F8 Store explorer (optional) | `fact_forecast_store_week` with parameters Store, Model, Origin: actual and forecast over the 13 weeks, and store WAPE (section 7) as a label. Put it on its own dashboard tab if Dashboard 1 gets crowded. |
 
 Required notes:
@@ -193,8 +194,8 @@ Parameter **Comparison**, default `window_vs_year_ago`; show `comparison_label` 
 |---|---|
 | O1 KPI tiles | `fact_region_benchmark`, `store_region` = `ALL` (the whole network), `comparison` = Comparison. Four tiles: `current_revenue` with `revenue_growth`; `lfl_revenue_growth` with `lfl_stores` ("like-for-like: stores trading in both periods"); `current_baskets` with `basket_growth`; `current_avg_basket_value` with its change from `base_avg_basket_value`. |
 | O2 Weekly revenue | `fact_store_week`: `SUM(revenue)` by `week_start` (week level, continuous), plus `WINDOW_AVG(SUM([revenue]), -12, 0)` as the 13-week moving average. Region and format filters. Shade the current and base weeks of the chosen comparison if you can. |
-| O3 Revenue bridge | `fact_revenue_bridge`, `level` = `region`, `store_region` = `ALL`, `comparison` = Comparison. A waterfall: section 7 has the calculated fields. Steps in `step_order`, totals slate, increases green, decreases orange-red. Start the axis near the base value, not at zero, or the changes are invisible. |
-| O4 Region growth | `fact_region_benchmark`, `store_region` is not `ALL`. Bars of `lfl_revenue_growth` by region, sorted, green or orange-red by sign, values labelled. |
+| O3 Revenue bridge | `fact_revenue_bridge`, `level` = `region`, `store_region` = `ALL`, `comparison` = Comparison. A waterfall: section 7 has the calculated fields. Steps in `step_order`, totals slate, increases green, decreases rose. Start the axis near the base value, not at zero, or the changes are invisible. |
+| O4 Region growth | `fact_region_benchmark`, `store_region` is not `ALL`. Bars of `lfl_revenue_growth` by region, sorted, green or rose by sign, values labelled. |
 | O5 Category contribution | `fact_category_benchmark`: `contribution_to_growth_pp` by `prod_code_30`, sorted, top and bottom 10. Tooltip: `revenue_growth`, `current_share`. |
 | O6 Region x category mix | `fact_region_category_mix`: rows `store_region`, columns `prod_code_30`, colour `mix_index` diverging, centred at 100 and fixed from 70 to 130 (values run from about 67 to 160, so fix the range). 100 means the region's share equals the national share. |
 | O7 Trading pattern | `fact_trading_pattern`, format filter (single value). Rows `shop_weekday` (1-7, 1 = first day of the week), columns `shop_hour` (8-22), colour `revenue_share_of_format`, sequential near-white to teal. |

@@ -2,7 +2,7 @@
 
 Every forecast here comes from a historical backtest: models saw only data up to the origin and
 the "actual" weeks were already known when this snapshot was built. Functions are pure so they
-can be tested without Streamlit.
+can be tested without a UI framework.
 """
 
 import polars as pl

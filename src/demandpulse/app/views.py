@@ -1,7 +1,7 @@
 """Display-ready tables for the overview, store, region and customer pages.
 
 Every function takes plain Polars frames from the snapshot and returns plain frames or dicts, so
-the logic is testable without Streamlit. Revenue is the dataset's `spend`; it has no currency,
+the logic is testable without a UI framework. Revenue is the dataset's `spend`; it has no currency,
 cost or margin, so nothing here is labelled profit or in a currency.
 """
 

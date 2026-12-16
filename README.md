@@ -13,44 +13,53 @@ The dataset is synthetic and historical. Results describe the dataset and histor
 | 2 | SQL analytics and business KPIs | merged |
 | 3 | Forecasting and model evaluation | merged |
 | 4 | Revenue risk and decision intelligence | merged |
-| 5 | Streamlit dashboard | merged |
+| 5 | Streamlit dashboard | merged, retired |
 | 6 | Production hardening and release | merged |
+| 7 | React dashboard (`web/`) | this PR |
 
-Follow-ups since: a store explorer on the forecast page, light and dark themes, and a Tableau CSV
-export with a build guide.
+Follow-ups since: a store explorer on the forecast page, light and dark themes, a Tableau CSV
+export with a build guide, and the React site (`web/`) that replaced the first dashboard.
 
 ## Try it in a few minutes (no AWS, no download)
 
 ```bash
 uv sync --locked
 uv run demandpulse demo --out data/demo         # synthetic data through every stage, with timings
-DEMANDPULSE_APP_DATA=data/demo/app uv run streamlit run src/demandpulse/app/main.py
+uv run demandpulse web export --snapshot data/demo/app --out web/public/data
+cd web && npm ci && npm run dev                 # open the URL it prints
 ```
 
 `demo` writes invented data with the real Silver schema, builds the Gold marts, runs three
-forecasters and their average, scores revenue risk and exports the dashboard snapshot. It takes a
-few seconds. `uv run demandpulse benchmark` times each stage at several data sizes. The synthetic data
+forecasters and their average, scores revenue risk and exports the dashboard snapshot; `web export`
+turns that snapshot into the JSON the site reads. The demo takes a few seconds. `uv run demandpulse benchmark` times each stage at several data sizes. The synthetic data
 shows the machinery works; it says nothing about the real dataset.
 
-With Docker, the same demo runs in the dashboard image:
+With Docker, the same demo runs in the pipeline image (it holds the CLI only, no dashboard):
 
 ```bash
 docker build -t demandpulse .
-docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD/data/demo:/demo" \
-  --entrypoint demandpulse demandpulse demo --out /demo/lake
-docker run --rm -p 8501:8501 -v "$PWD/data/demo/lake/app:/data/app:ro" demandpulse
+docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD/data:/work" \
+  demandpulse demo --out /work/demo-docker
 ```
 
 ## Public demo
 
-The hosted demo runs `streamlit_app.py`, which builds the synthetic demo data when the app starts
-(a few seconds) and opens the dashboard on it. Every page says it is showing invented data. The
-real results stay out of the hosted app because it is not confirmed that the dataset's terms
-allow publishing them; they are in [docs/](docs/).
+The site deploys to Vercel from `main` through `.github/workflows/deploy-web.yml`, built from the
+synthetic demo data only, and every pull request gets a preview link (not for fork pull requests).
+Every page shows a "Demo data" badge. The real results stay off the public site because it
+is not confirmed that the dataset's terms allow publishing them; they are in [docs/](docs/).
 
-To host it on Streamlit Community Cloud: create an app from this repository, branch `main`, main
-file `streamlit_app.py`, Python 3.12. Dependencies install from `uv.lock`. Run
-`uv run streamlit run streamlit_app.py` to see the same thing locally.
+Owner setup, once:
+
+1. Create the Vercel project from this repository with the framework preset Vite and the Root
+   Directory left blank (the workflow runs the Vercel CLI from inside `web/`).
+2. Turn off Vercel's own Git deployments (Project Settings, Git, or an Ignored Build Step of
+   `exit 0`), so only the workflow deploys.
+3. Add the repository secrets `VERCEL_TOKEN`, `VERCEL_ORG_ID` and `VERCEL_PROJECT_ID`. The two IDs
+   are in `web/.vercel/project.json` after a local `vercel link` (`web/.vercel/` is gitignored).
+4. Add `web` to the required checks on `main`.
+
+The deploy workflow skips itself until the secrets exist.
 
 ## Dataset
 
@@ -116,11 +125,16 @@ hypothetical and all windows are historical. Method, results and caveats are in
 
 ```bash
 uv run demandpulse app export                      # copy the small marts and outputs from the lake
-uv run streamlit run src/demandpulse/app/main.py   # executive overview, stores, forecasts, risk, customers
+uv run demandpulse web export --snapshot data/app --out web/public/data
+cd web && npm run dev                              # overview, stores, forecasts, risk, customers, compare, methodology
 ```
 
-The app reads only a local snapshot (about 5 MB) and holds no credentials; it never reads the
-basket fact. Pages, design and limitations are in [docs/dashboard.md](docs/dashboard.md).
+The site is static: it reads JSON built from a local snapshot (about 5 MB) and holds no
+credentials; it never reads the basket fact. Pages, design and limitations are in
+[docs/dashboard.md](docs/dashboard.md).
+
+Never commit or deploy a real-data export. `web/public/data/` is gitignored, and CI and the
+deploy build only the demo data.
 
 For Tableau Public, `uv run demandpulse tableau export` writes tidy CSVs from that snapshot to
 `data/tableau/`; see [docs/tableau.md](docs/tableau.md) for the files and a build guide.
@@ -129,6 +143,7 @@ For Tableau Public, `uv run demandpulse tableau export` writes tidy CSVs from th
 
 | Doc | What it covers |
 |---|---|
+| [docs/dashboard.md](docs/dashboard.md) | The React site: pages, features, data flow, design, tests and limitations |
 | [docs/architecture.md](docs/architecture.md) | Data flow, layers, lake layout, design decisions and trade-offs |
 | [docs/data-quality.md](docs/data-quality.md) | Every check, and what the full run found |
 | [docs/model-evaluation.md](docs/model-evaluation.md) | How well each model worked and what is not established |
@@ -139,7 +154,7 @@ For Tableau Public, `uv run demandpulse tableau export` writes tidy CSVs from th
 
 ## Stack
 
-Python 3.12, uv, Polars, DuckDB, PyArrow, Parquet, LightGBM, statsmodels, Streamlit, Plotly, pytest, Ruff, GitHub Actions. NeuralProphet and Greykite run in their own locked environments under `envs/`, because their pinned pandas and numpy versions clash with the main project.
+Python 3.12, uv, Polars, DuckDB, PyArrow, Parquet, LightGBM, statsmodels, pytest, Ruff, GitHub Actions. The dashboard is a static site in `web/`: Vite, React, TypeScript, Tailwind, shadcn/ui, Recharts, Framer Motion, Vitest and Playwright. NeuralProphet and Greykite run in their own locked environments under `envs/`, because their pinned pandas and numpy versions clash with the main project.
 
 ## Setup
 
@@ -157,7 +172,7 @@ Configuration is read from environment variables (`uv run --env-file .env ...`).
 | `DEMANDPULSE_S3_BUCKET` | Private bucket holding Bronze/Silver Parquet |
 | `DEMANDPULSE_LOCAL_DATA_ROOT` | Local directory instead of S3 (set one, not both) |
 | `DEMANDPULSE_LOG_LEVEL`, `DEMANDPULSE_LOG_FORMAT` | Log level, and `text` or `json` (one object per line on stderr) |
-| `DEMANDPULSE_APP_DATA` | Folder the dashboard reads (default `data/app`) |
+| `DEMANDPULSE_APP_DATA` | Folder the snapshot is exported to and read from (default `data/app`) |
 
 ## Development
 
@@ -166,9 +181,12 @@ uv run ruff check .
 uv run ruff format --check .
 uv run python -m demandpulse.hygiene   # no data files or secrets in Git
 uv run pytest
+cd web && npm run lint && npm run typecheck && npm test && npm run build && npm run check:bundle && npm run e2e
 ```
 
-Work happens on one branch per phase, merged to `main` through a pull request after CI passes. CI runs the checks above (with a 90% coverage gate) on every pull request, builds and smoke-tests the dashboard image, and never downloads the full dataset. Tests marked `integration` hit the real CDN and are excluded by default and in CI; run them with `uv run pytest -m integration`.
+The web checks need the demo export in `web/public/data` (see above) and `npx playwright install` once for the browsers.
+
+Work happens on one branch per phase, merged to `main` through a pull request after CI passes. CI runs the checks above (with a 90% coverage gate) on every pull request, runs a `web` job (lint, types, unit tests, build, bundle budget, Playwright) on the demo data, builds the pipeline image and runs the demo inside it, and never downloads the full dataset. Tests marked `integration` hit the real CDN and are excluded by default and in CI; run them with `uv run pytest -m integration`.
 
 ## Layout
 
@@ -178,11 +196,13 @@ src/demandpulse/ingest/   source registry, remote zip reader, Bronze and Silver
 src/demandpulse/warehouse/   DuckDB runner, SQL marts (sql/), validation checks
 src/demandpulse/forecasting/   panel, metrics, backtest harness, models, runner and report
 src/demandpulse/risk/   targets, shortfall probability, ranking backtest, classifier, scenarios, runner
-src/demandpulse/app/   snapshot export and loader, view logic, charts and Streamlit pages
+src/demandpulse/app/   snapshot export and loader, and the view logic the web export reuses
+src/demandpulse/web_export.py   page-ready JSON for the site, built from the snapshot
 src/demandpulse/synthetic.py, demo.py   invented Silver data, the end-to-end demo and benchmark
+web/               the React site (Vite, TypeScript), its unit and Playwright tests
 envs/              isolated locked environments for NeuralProphet and Greykite
 config/            dunnhumby source registry
-docs/              pipeline, Gold, forecasting, risk, dashboard, architecture and quality docs
+docs/              pipeline, Gold, forecasting, risk, dashboard site, architecture and quality docs
 tests/             unit tests (CI) and opt-in integration tests
-.github/           CI workflow and PR template
+.github/           CI and deploy workflows, PR template
 ```
