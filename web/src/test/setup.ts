@@ -22,3 +22,6 @@ class ResizeObserverStub {
   disconnect() {}
 }
 globalThis.ResizeObserver ??= ResizeObserverStub as unknown as typeof ResizeObserver;
+
+// cmdk and the guided story scroll items into view; jsdom has no layout, so a no-op is enough.
+Element.prototype.scrollIntoView ??= function scrollIntoView() {};

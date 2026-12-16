@@ -3,8 +3,7 @@ import { createBrowserRouter } from "react-router";
 import { AppShell } from "@/components/layout/AppShell";
 import { LoadingCard } from "@/components/states";
 import { NAV } from "@/lib/nav";
-import { CustomersPage, ForecastsPage, OverviewPage, RiskPage, StoresPage } from "@/pages/lazy";
-import PlaceholderPage from "@/pages/PlaceholderPage";
+import { ComparePage, CustomersPage, ForecastsPage, MethodologyPage, NotFoundPage, OverviewPage, RiskPage, StoresPage } from "@/pages/lazy";
 
 const page = (element: ReactNode) => <Suspense fallback={<LoadingCard height={320} />}>{element}</Suspense>;
 
@@ -14,6 +13,8 @@ const built: Record<string, ReactNode> = {
   "/forecasts": <ForecastsPage />,
   "/risk": <RiskPage />,
   "/customers": <CustomersPage />,
+  "/compare": <ComparePage />,
+  "/methodology": <MethodologyPage />,
 };
 
 export const router = createBrowserRouter([
@@ -22,10 +23,12 @@ export const router = createBrowserRouter([
     element: <AppShell />,
     children: [
       ...NAV.map((item) => {
-        const element = page(built[item.to] ?? <PlaceholderPage title={item.title} />);
+        const node = built[item.to];
+        if (!node) throw new Error(`No page built for nav item ${item.to}`);
+        const element = page(node);
         return item.to === "/" ? { index: true, element } : { path: item.to.slice(1), element };
       }),
-      { path: "*", element: <PlaceholderPage title="Page not found" /> },
+      { path: "*", element: page(<NotFoundPage />) },
     ],
   },
 ]);

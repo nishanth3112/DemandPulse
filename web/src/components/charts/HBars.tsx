@@ -9,11 +9,14 @@ export function HBars({
   format,
   signed = false,
   rowHeight = 26,
+  colors,
 }: {
   data: { label: string; value: number }[];
   format: (v: number) => string;
   signed?: boolean;
   rowHeight?: number;
+  /** Per-bar fill by position; overrides the default and signed colours. */
+  colors?: string[];
 }) {
   const animate = useChartAnimation();
   const height = Math.max(120, data.length * rowHeight + 40);
@@ -26,8 +29,8 @@ export function HBars({
         {signed ? <ReferenceLine x={0} stroke="var(--muted)" /> : null}
         <Tooltip cursor={{ fill: "var(--chip)" }} content={<ChartTooltip format={format} />} />
         <Bar dataKey="value" name="Value" radius={[0, 4, 4, 0]} isAnimationActive={animate}>
-          {data.map((d) => (
-            <Cell key={d.label} fill={signed ? (d.value < 0 ? chartTheme.colors.down : chartTheme.colors.up) : chartTheme.colors.accent} />
+          {data.map((d, i) => (
+            <Cell key={d.label} fill={colors?.[i] ?? (signed ? (d.value < 0 ? chartTheme.colors.down : chartTheme.colors.up) : chartTheme.colors.accent)} />
           ))}
         </Bar>
       </BarChart>
