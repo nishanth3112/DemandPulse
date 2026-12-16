@@ -6,7 +6,11 @@ import { defineConfig } from "vite";
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
-  resolve: { alias: { "@": path.resolve(__dirname, "src") } },
+  resolve: { alias: { "@": path.resolve(import.meta.dirname, "src") } },
+  build: {
+    // The budget is ~250 kB gzip for the first load (checked in CI); Vite's default warns on raw size.
+    chunkSizeWarningLimit: 800,
+  },
   test: {
     environment: "jsdom",
     globals: true,
