@@ -32,6 +32,7 @@ data/work/
 data/app/
 data/tableau/
 data/demo/
+web/public/data/
 
 # Tableau workbooks embed the data
 *.twb
