@@ -22,6 +22,6 @@ def test_parquet_round_trip_through_polars_and_duckdb(tmp_path):
     assert total.fetchall() == [("S1", 4.0), ("S2", 4.0)]
 
 
-@pytest.mark.parametrize("module", ["lightgbm", "pyarrow", "plotly", "statsmodels", "streamlit"])
+@pytest.mark.parametrize("module", ["lightgbm", "pyarrow", "statsmodels"])
 def test_core_dependencies_import(module):
     __import__(module)

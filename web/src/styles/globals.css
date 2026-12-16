@@ -1,0 +1,108 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "@fontsource-variable/geist";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --radius: 12px;
+  --background: #f6f7f9;
+  --panel: #ffffff;
+  --panel-2: #ffffff;
+  --line: #e4e7ec;
+  --foreground: #0b1220;
+  --muted: #667085;
+  --accent: #0f766e;
+  --accent-foreground: #ffffff;
+  --up: #047857;
+  --down: #be123c;
+  --demo: #9a3f06;
+  --chip: #eef2f6;
+  --shadow-card: 0 1px 2px rgb(16 24 40 / 0.05), 0 1px 3px rgb(16 24 40 / 0.06);
+}
+
+.dark {
+  --background: #070b14;
+  --panel: #0e1524;
+  --panel-2: #0b1220;
+  --line: #1c2638;
+  --foreground: #e6edf7;
+  --muted: #7c8aa5;
+  --accent: #2dd4bf;
+  --accent-foreground: #04131a;
+  --up: #34d399;
+  --down: #fb7185;
+  --demo: #f59e0b;
+  --chip: #132036;
+  --shadow-card: none;
+}
+
+@theme inline {
+  --font-sans: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
+  --radius-lg: var(--radius);
+  --radius-md: calc(var(--radius) - 4px);
+  --radius-sm: calc(var(--radius) - 6px);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-panel: var(--panel);
+  --color-panel-2: var(--panel-2);
+  --color-line: var(--line);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-up: var(--up);
+  --color-down: var(--down);
+  --color-demo: var(--demo);
+  --color-chip: var(--chip);
+  /* shadcn component names, mapped onto the project tokens */
+  --color-card: var(--panel);
+  --color-card-foreground: var(--foreground);
+  --color-popover: var(--panel);
+  --color-popover-foreground: var(--foreground);
+  --color-primary: var(--accent);
+  --color-primary-foreground: var(--accent-foreground);
+  --color-secondary: var(--chip);
+  --color-secondary-foreground: var(--foreground);
+  --color-muted-foreground: var(--muted);
+  --color-destructive: var(--down);
+  --color-border: var(--line);
+  --color-input: var(--line);
+  --color-ring: var(--accent);
+}
+
+@layer base {
+  * {
+    @apply border-line;
+  }
+  html {
+    color-scheme: light;
+  }
+  html.dark {
+    color-scheme: dark;
+  }
+  body {
+    @apply bg-background text-foreground font-sans antialiased;
+    font-feature-settings: "tnum" 1, "cv11" 1;
+    transition: background-color 250ms ease, color 250ms ease;
+  }
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+}
+
+@layer components {
+  .card-surface {
+    background: linear-gradient(180deg, var(--panel), var(--panel-2));
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow-card);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

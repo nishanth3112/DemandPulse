@@ -33,6 +33,7 @@ from demandpulse.storage import open_store
 from demandpulse.tableau import DEFAULT_TABLEAU_DIR, export_tableau
 from demandpulse.warehouse.build import STEPS, GoldConfig, build_gold
 from demandpulse.warehouse.checks import CheckOutcome, run_checks
+from demandpulse.web_export import DEFAULT_WEB_DATA_DIR, export_web
 
 logger = logging.getLogger("demandpulse.cli")
 
@@ -159,6 +160,13 @@ def build_parser() -> argparse.ArgumentParser:
     )
     tableau_export.add_argument("--snapshot", type=Path, default=DEFAULT_APP_DIR)
     tableau_export.add_argument("--out", type=Path, default=DEFAULT_TABLEAU_DIR)
+    web = commands.add_parser("web", help="JSON data for the web dashboard")
+    web_commands = web.add_subparsers(dest="web_command", required=True)
+    web_export_parser = web_commands.add_parser(
+        "export", help="write page-ready JSON for the web dashboard from the dashboard snapshot"
+    )
+    web_export_parser.add_argument("--snapshot", type=Path, default=DEFAULT_APP_DIR)
+    web_export_parser.add_argument("--out", type=Path, default=DEFAULT_WEB_DATA_DIR)
 
     risk = commands.add_parser("risk", help="revenue-risk ranking, classifier and report")
     risk_commands = risk.add_subparsers(dest="risk_command", required=True)
@@ -267,12 +275,15 @@ def _run_demo(args: argparse.Namespace) -> int:
         return 2
     result = run_demo(args.out, stores=args.stores, seed=args.seed)
     print(render_timings(result))
-    print(f"\nOpen the dashboard on this synthetic data:\n  {_dashboard_command(result.app_dir)}")
+    print(f"\nOpen the web dashboard on this synthetic data:\n{_web_steps(result.app_dir)}")
     return 0
 
 
-def _dashboard_command(app_dir: Path) -> str:
-    return f"DEMANDPULSE_APP_DATA={app_dir} uv run streamlit run src/demandpulse/app/main.py"
+def _web_steps(app_dir: Path) -> str:
+    return (
+        f"  uv run demandpulse web export --snapshot {app_dir} --out web/public/data\n"
+        "  cd web && npm ci && npm run dev"
+    )
 
 
 def _run_benchmark(args: argparse.Namespace) -> int:
@@ -302,6 +313,17 @@ def _run_tableau(args: argparse.Namespace) -> int:
     rows = sum(manifest["tables"].values())
     logger.info(
         "exported %d tables (%s rows) to %s", len(manifest["tables"]), f"{rows:,}", args.out
+    )
+    return 0
+
+
+def _run_web(args: argparse.Namespace) -> int:
+    manifest = export_web(args.snapshot, args.out)
+    logger.info(
+        "exported %d page files and %d store files to %s",
+        len(manifest["files"]),
+        manifest["store_files"],
+        args.out,
     )
     return 0
 
@@ -359,6 +381,8 @@ def _dispatch(args: argparse.Namespace) -> int:
         return _run_app(args)
     if args.command == "tableau":
         return _run_tableau(args)
+    if args.command == "web":
+        return _run_web(args)
     if args.command == "demo":
         return _run_demo(args)
     if args.command == "benchmark":

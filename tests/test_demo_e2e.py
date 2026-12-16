@@ -2,10 +2,9 @@ import json
 
 import polars as pl
 import pytest
-from streamlit.testing.v1 import AppTest
 
 from demandpulse import cli
-from demandpulse.app.snapshot import APP_DATA_ENV, Snapshot
+from demandpulse.app.snapshot import Snapshot
 from demandpulse.demo import ENSEMBLE, MIN_WEEKS, RUN, render_timings, run_demo
 from demandpulse.synthetic import SOURCE
 from demandpulse.warehouse.build import GoldConfig
@@ -68,25 +67,14 @@ def test_the_snapshot_opens_and_has_no_basket_fact(demo):
     assert snapshot.manifest["synthetic"] is True
 
 
-def test_every_dashboard_page_renders_on_the_demo_snapshot(demo, monkeypatch):
-    monkeypatch.setenv(APP_DATA_ENV, str(demo.app_dir))
-    for name in ("overview", "stores", "forecasting", "risk", "customers"):
-        at = AppTest.from_string(
-            f"from demandpulse.app import pages\npages.{name}()", default_timeout=120
-        ).run()
-        assert not at.exception, f"{name}: {[e.value for e in at.exception]}"
-
-
-def test_the_drilldown_handles_a_store_that_closed_and_has_no_recent_sales(demo, monkeypatch):
-    monkeypatch.setenv(APP_DATA_ENV, str(demo.app_dir))
-    at = AppTest.from_string(
-        "from demandpulse.app import pages\npages.stores()", default_timeout=120
-    ).run()
-    store = next(s for s in at.selectbox if s.label == "Store")
-    assert "STORE00006" in store.options
-    store.set_value("STORE00006").run()
-    assert not at.exception, [e.value for e in at.exception]
-    assert {m.label: m.value for m in at.metric}["Average basket"] == "n/a"
+def test_the_web_export_of_the_demo_snapshot_lists_every_page_file(demo, tmp_path):
+    out = tmp_path / "web"
+    assert cli.main(["web", "export", "--snapshot", str(demo.app_dir), "--out", str(out)]) == 0
+    manifest = json.loads((out / "manifest.json").read_text())
+    assert manifest["synthetic"] is True
+    assert manifest["schema_version"] == 1
+    assert manifest["files"]
+    assert all((out / name).exists() for name in manifest["files"])
 
 
 def test_the_cli_can_repeat_the_risk_and_export_steps_on_the_demo_lake(demo, tmp_path, capsys):

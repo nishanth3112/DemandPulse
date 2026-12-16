@@ -37,7 +37,7 @@ def configure_logging(level: int | str | None = None, fmt: str | None = None) ->
     fmt = fmt if fmt is not None else os.environ.get(FORMAT_ENV, "text")
     if fmt not in LOG_FORMATS:
         raise ValueError(f"Unknown log format {fmt!r}; choose from {LOG_FORMATS}")
-    # force=True so repeated calls (tests, notebooks, Streamlit reruns) don't stack handlers.
+    # force=True so repeated calls (tests, notebooks, re-imports) don't stack handlers.
     logging.basicConfig(level=level, format=LOG_FORMAT, force=True)
     if fmt == "json":
         for handler in logging.getLogger().handlers:

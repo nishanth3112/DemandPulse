@@ -32,6 +32,7 @@ data/work/
 data/app/
 data/tableau/
 data/demo/
+web/public/data/
 
 # Tableau workbooks embed the data
 *.twb
@@ -39,3 +40,11 @@ data/demo/
 *.hyper
 *.tds
 *.tdsx
+
+web/node_modules/
+web/dist/
+web/coverage/
+web/.vercel/
+web/test-results/
+web/playwright-report/
+web/*.tsbuildinfo
