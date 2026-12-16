@@ -80,7 +80,7 @@ It reads only the dashboard snapshot (never the lake), calls the existing view f
 `demandpulse.app.views`, `risk_views` and `forecast_views`, and writes JSON files. The manifest is
 written last, so a partial export is detectable. Row sets are written as
 `{"columns": [...], "rows": [[...]]}` (about half the size of one object per row), floats are
-rounded to 4 decimals, dates are ISO strings, and NaN becomes `null` so the files are strict JSON.
+rounded to 6 decimals (4 decimals double-rounded shares: 0.9605263 showed as 96.0% instead of 96.1%), dates are ISO strings, and NaN becomes `null` so the files are strict JSON.
 A new export first removes any `stores/` folder from an earlier export, so real-data store files
 cannot leak into a demo export.
 

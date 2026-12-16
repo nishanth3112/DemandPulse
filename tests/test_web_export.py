@@ -128,7 +128,7 @@ def test_table_rounds_floats_nulls_nan_and_infinity_and_writes_iso_dates():
     frame = pl.DataFrame(
         {
             "d": [date(2006, 4, 10)],
-            "x": [1.234567],
+            "x": [1.23456789],
             "y": [float("nan")],
             "z": [float("inf")],
             "w": [float("-inf")],
@@ -136,8 +136,13 @@ def test_table_rounds_floats_nulls_nan_and_infinity_and_writes_iso_dates():
     )
     assert web_export.table(frame) == {
         "columns": ["d", "x", "y", "z", "w"],
-        "rows": [["2006-04-10", 1.2346, None, None, None]],
+        "rows": [["2006-04-10", 1.234568, None, None, None]],
     }
+
+
+def test_shares_keep_enough_precision_to_round_like_the_published_figures():
+    # 0.9605263 must survive the export so the site shows 96.1%, not 96.0%.
+    assert web_export.table(pl.DataFrame({"p": [0.9605263157894738]}))["rows"] == [[0.960526]]
 
 
 def test_a_new_export_removes_store_files_left_by_an_earlier_one(app_snapshot_dir, tmp_path):
