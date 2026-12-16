@@ -1,6 +1,8 @@
 # Pipeline image: the demandpulse CLI and its locked dependencies. It holds no data and no
 # credentials; mount a folder for outputs (for example `demandpulse demo --out /work/demo`).
-FROM python:3.12-slim AS build
+# The official python image, pulled from its AWS mirror so a Docker Hub outage or rate limit
+# does not break builds.
+FROM public.ecr.aws/docker/library/python:3.12-slim AS build
 COPY --from=ghcr.io/astral-sh/uv:0.13.4 /uv /usr/local/bin/uv
 ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never
 WORKDIR /app
@@ -10,7 +12,7 @@ RUN uv sync --locked --no-dev --no-install-project
 COPY src ./src
 RUN uv sync --locked --no-dev
 
-FROM python:3.12-slim
+FROM public.ecr.aws/docker/library/python:3.12-slim
 # LightGBM needs the OpenMP runtime, which the slim image omits.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends libgomp1 \
