@@ -3,7 +3,7 @@ import { createBrowserRouter } from "react-router";
 import { AppShell } from "@/components/layout/AppShell";
 import { LoadingCard } from "@/components/states";
 import { NAV } from "@/lib/nav";
-import { OverviewPage, StoresPage } from "@/pages/lazy";
+import { ForecastsPage, OverviewPage, StoresPage } from "@/pages/lazy";
 import PlaceholderPage from "@/pages/PlaceholderPage";
 
 const page = (element: ReactNode) => <Suspense fallback={<LoadingCard height={320} />}>{element}</Suspense>;
@@ -11,6 +11,7 @@ const page = (element: ReactNode) => <Suspense fallback={<LoadingCard height={32
 const built: Record<string, ReactNode> = {
   "/": <OverviewPage />,
   "/stores": <StoresPage />,
+  "/forecasts": <ForecastsPage />,
 };
 
 export const router = createBrowserRouter([
