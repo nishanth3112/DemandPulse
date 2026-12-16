@@ -1,7 +1,7 @@
 # Executive dashboard
 
 A static site in `web/` over the Gold marts, the forecast comparison and the revenue-risk outputs.
-The demo (invented data) is hosted on Vercel; the real data runs only on your machine.
+The demo (invented data) is hosted on Vercel at https://demandpulse-rosy.vercel.app/; the real data runs only on your machine.
 
 ## Run it
 

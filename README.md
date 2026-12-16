@@ -15,7 +15,7 @@ The dataset is synthetic and historical. Results describe the dataset and histor
 | 4 | Revenue risk and decision intelligence | merged |
 | 5 | Streamlit dashboard | merged, retired |
 | 6 | Production hardening and release | merged |
-| 7 | React dashboard (`web/`) | this PR |
+| 7 | React dashboard (`web/`) | merged |
 
 Follow-ups since: a store explorer on the forecast page, light and dark themes, a Tableau CSV
 export with a build guide, and the React site (`web/`) that replaced the first dashboard.
@@ -44,17 +44,21 @@ docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD/data:/work" \
 
 ## Public demo
 
+Live: **https://demandpulse-rosy.vercel.app/** (synthetic demo data).
+
 The site deploys to Vercel from `main` through `.github/workflows/deploy-web.yml`, built from the
 synthetic demo data only, and every pull request gets a preview link (not for fork pull requests).
+Previews ask for a Vercel login; the production address is public.
 Every page shows a "Demo data" badge. The real results stay off the public site because it
 is not confirmed that the dataset's terms allow publishing them; they are in [docs/](docs/).
 
 Owner setup, once:
 
-1. Create the Vercel project from this repository with the framework preset Vite and the Root
-   Directory left blank (the workflow runs the Vercel CLI from inside `web/`).
-2. Turn off Vercel's own Git deployments (Project Settings, Git, or an Ignored Build Step of
-   `exit 0`), so only the workflow deploys.
+1. From `web/`, run `npx vercel link`, create a new project and answer `./` for the code directory,
+   so the Root Directory stays blank (the workflow runs the Vercel CLI from inside `web/`). Vercel
+   detects Vite.
+2. Keep Vercel's own Git deployments off: don't connect the repository, or run
+   `npx vercel git disconnect` from `web/`, so only the workflow deploys.
 3. Add the repository secrets `VERCEL_TOKEN`, `VERCEL_ORG_ID` and `VERCEL_PROJECT_ID`. The two IDs
    are in `web/.vercel/project.json` after a local `vercel link` (`web/.vercel/` is gitignored).
 4. Add `web` to the required checks on `main`.
