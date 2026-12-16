@@ -1,3 +1,4 @@
+import { formatNumber, formatPct, formatRevenue } from "@/lib/format";
 import type { Forecasts, StoreFile, StoresPage } from "@/lib/data/schemas";
 
 export type ScorecardRow = StoresPage["comparisons"][string][number];
@@ -6,6 +7,33 @@ export const SORT_KEYS = [
   "current_avg_basket_value", "revenue_index_vs_format",
 ] as const;
 export type SortKey = (typeof SORT_KEYS)[number];
+
+export const SCORECARD_CSV_COLUMNS = [
+  { key: "store", label: "Store" },
+  { key: "region", label: "Region" },
+  { key: "format", label: "Format" },
+  { key: "lifecycle", label: "Lifecycle" },
+  { key: "lfl", label: "Like-for-like" },
+  { key: "revenue", label: "Revenue" },
+  { key: "growth", label: "Growth" },
+  { key: "basketGrowth", label: "Basket growth" },
+  { key: "avgBasket", label: "Avg basket" },
+  { key: "index", label: "Index vs format" },
+];
+
+export const scorecardCsvRows = (rows: ScorecardRow[]) =>
+  rows.map((r) => ({
+    store: r.store_code,
+    region: r.store_region,
+    format: r.store_format,
+    lifecycle: r.lifecycle,
+    lfl: r.is_lfl ? "Yes" : "No",
+    revenue: formatRevenue(r.current_revenue),
+    growth: formatPct(r.revenue_growth, { signed: true }),
+    basketGrowth: formatPct(r.basket_growth, { signed: true }),
+    avgBasket: formatNumber(r.current_avg_basket_value),
+    index: r.revenue_index_vs_format === null ? "n/a" : formatNumber(r.revenue_index_vs_format, 0),
+  }));
 
 export function filterScorecard(
   rows: ScorecardRow[],

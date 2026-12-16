@@ -14,13 +14,17 @@ export function useManifest() {
   return useQuery({ queryKey: ["manifest"], queryFn: () => loadJson("manifest.json", manifestSchema) });
 }
 
-export function usePage<N extends PageName>(name: N) {
+export function pageQueryOptions<N extends PageName>(name: N) {
   const { file, schema } = PAGE_FILES[name];
   // TypeScript cannot correlate the indexed schema with N, so state the page type explicitly.
-  return useQuery({
-    queryKey: ["page", name],
+  return {
+    queryKey: ["page", name] as const,
     queryFn: () => loadJson(file, schema as unknown as z.ZodType<PageData[N]>),
-  });
+  };
+}
+
+export function usePage<N extends PageName>(name: N) {
+  return useQuery(pageQueryOptions(name));
 }
 
 export function useStoreFile(code: string | null) {

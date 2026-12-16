@@ -1,4 +1,5 @@
 import { Check } from "lucide-react";
+import { DownloadCsvButton } from "@/components/DownloadCsvButton";
 import { useIsPhone } from "@/lib/media";
 import { COMPARE_COLORS, compareRows } from "./model";
 import type { StoreFile } from "@/lib/data/schemas";
@@ -31,6 +32,11 @@ export function SideBySide({ codes, cards, wapes, regions, windowLabel }: { code
           <h2 className="text-sm font-semibold tracking-tight">Side by side</h2>
           <p className="mt-0.5 mb-3 text-xs text-muted">{windowLabel}</p>
         </div>
+        <DownloadCsvButton
+          view="Side by side"
+          columns={[{ key: "metric", label: "Metric" }, ...codes.map((c) => ({ key: c, label: c }))]}
+          rows={rows.map((r) => ({ metric: r.label, ...Object.fromEntries(codes.map((c, i) => [c, r.display[i] ?? "n/a"])) }))}
+        />
       </div>
       {phone ? (
         <div className="flex flex-col gap-3">

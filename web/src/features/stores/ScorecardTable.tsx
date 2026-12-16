@@ -1,9 +1,10 @@
 import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
+import { DownloadCsvButton } from "@/components/DownloadCsvButton";
 import { SelectFilter } from "@/components/filters/SelectFilter";
 import { formatNumber, formatPct, formatRevenue } from "@/lib/format";
 import { useIsPhone } from "@/lib/media";
 import { cn } from "@/lib/utils";
-import type { ScorecardRow, SortKey } from "./model";
+import { SCORECARD_CSV_COLUMNS, scorecardCsvRows, type ScorecardRow, type SortKey } from "./model";
 
 const COLUMNS: { key: SortKey; label: string; align?: "right"; render: (r: ScorecardRow) => string }[] = [
   { key: "store_region", label: "Region", render: (r) => r.store_region },
@@ -31,6 +32,7 @@ export function ScorecardTable({
   onOpen: (code: string) => void;
 }) {
   const phone = useIsPhone();
+  const download = <DownloadCsvButton view="Store scorecard" columns={SCORECARD_CSV_COLUMNS} rows={scorecardCsvRows(rows)} />;
   if (phone) {
     const sortOptions = [{ value: "store_code", label: "Store" }, ...COLUMNS.map((c) => ({ value: c.key, label: c.label }))];
     return (
@@ -41,6 +43,7 @@ export function ScorecardTable({
             {dir === "asc" ? <ArrowUp className="size-4" aria-hidden /> : <ArrowDown className="size-4" aria-hidden />}
             {dir === "asc" ? "Ascending" : "Descending"}
           </button>
+          {download}
         </div>
       <ul className="flex flex-col gap-2">
         {rows.map((r) => (
@@ -71,6 +74,7 @@ export function ScorecardTable({
   };
   return (
     <div className="card-surface overflow-x-auto p-2">
+      <div className="flex justify-end">{download}</div>
       <table className="w-full text-sm">
         <caption className="sr-only">Store scorecard</caption>
         <thead className="text-left text-xs text-muted">

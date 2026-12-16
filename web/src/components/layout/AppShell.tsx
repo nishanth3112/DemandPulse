@@ -3,7 +3,10 @@ import type { ReactNode } from "react";
 import { useLocation, useOutlet } from "react-router";
 import { PageTransition } from "@/components/motion";
 import { StoreDrawer } from "@/features/stores/StoreDrawer";
+import { PaletteProvider } from "@/lib/palette";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { CommandPalette } from "./CommandPalette";
+import { Story } from "./Story";
 import { Sidebar } from "./Sidebar";
 import { TopBar } from "./TopBar";
 
@@ -13,6 +16,7 @@ export function AppShell() {
   return (
     <MotionConfig reducedMotion="user">
       <TooltipProvider delayDuration={200}>
+        <PaletteProvider>
         <div className="flex min-h-dvh">
           <Sidebar />
           <div className="flex min-w-0 flex-1 flex-col">
@@ -27,6 +31,9 @@ export function AppShell() {
           </div>
         </div>
         <StoreDrawer />
+        <CommandPalette />
+        <Story />
+        </PaletteProvider>
       </TooltipProvider>
     </MotionConfig>
   );

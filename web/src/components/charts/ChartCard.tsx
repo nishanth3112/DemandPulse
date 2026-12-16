@@ -1,10 +1,12 @@
 import { type ReactNode, useId, useState } from "react";
+import { DownloadCsvButton } from "@/components/DownloadCsvButton";
 import { Switch } from "@/components/ui/switch";
+import type { CsvCell } from "@/lib/csv";
 import { cn } from "@/lib/utils";
 
 export type TableSpec = {
   columns: { key: string; label: string; align?: "left" | "right" }[];
-  rows: Record<string, ReactNode>[];
+  rows: Record<string, CsvCell>[];
 };
 
 export function ChartCard({
@@ -35,6 +37,7 @@ export function ChartCard({
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {actions}
+          {table ? <DownloadCsvButton view={title} columns={table.columns} rows={table.rows} /> : null}
           {table ? (
             <label htmlFor={switchId} className="flex min-h-11 items-center gap-2 px-1 text-xs text-muted md:min-h-0 md:px-0">
               <Switch id={switchId} checked={asTable} onCheckedChange={setAsTable} aria-label="View as table" />

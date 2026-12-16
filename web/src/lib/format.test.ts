@@ -30,6 +30,10 @@ test("percentages from fractions, optionally signed", () => {
   expect(formatPct(-0.0112)).toBe("-1.1%");
   expect(formatPct(0.021, { signed: true })).toBe("+2.1%");
   expect(formatPct(0, { signed: true })).toBe("0.0%");
+  expect(formatPct(-0.00004)).toBe("0.0%");
+  expect(formatPct(-0.00004, { signed: true })).toBe("0.0%");
+  expect(formatPct(0.00004, { signed: true })).toBe("0.0%");
+  expect(formatPct(-0.0004, { decimals: 2 })).toBe("-0.04%");
   expect(formatPct(0.96053, { decimals: 1 })).toBe("96.1%");
 });
 

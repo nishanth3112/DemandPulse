@@ -1,4 +1,5 @@
 import { render, screen } from "@testing-library/react";
+import { MemoryRouter } from "react-router";
 import { customersFixture } from "@/test/fixtures";
 import { SegmentShares } from "./SegmentShares";
 
@@ -12,7 +13,7 @@ const sevenSegments = [...customersFixture.segments, ...customersFixture.segment
   .map((s, i) => ({ ...s, rfm_segment: names[i] ?? "" }));
 
 test("phones size the segment chart to its rows (horizontal bars)", () => {
-  const { container } = render(<SegmentShares segments={sevenSegments} />);
+  const { container } = render(<MemoryRouter><SegmentShares segments={sevenSegments} /></MemoryRouter>);
   expect(container.querySelector<HTMLElement>(".recharts-responsive-container")?.style.height).toBe("364px");
   expect(screen.getByText("Customers and revenue by segment")).toBeInTheDocument();
 });

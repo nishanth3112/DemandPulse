@@ -1,12 +1,20 @@
-import { useLocation } from "react-router";
+import { PlayCircle, Search } from "lucide-react";
+import { useLocation, useNavigate } from "react-router";
+import { Button } from "@/components/ui/button";
+import { startStory } from "@/lib/story";
 import { NAV } from "@/lib/nav";
+import { usePalette } from "@/lib/palette";
 import { ComparisonPicker } from "./ComparisonPicker";
 import { DemoBadge } from "./DemoBadge";
 import { MobileNav } from "./MobileNav";
 import { ThemeToggle } from "./ThemeToggle";
 
+const IS_MAC = typeof navigator !== "undefined" && /mac/i.test(navigator.platform || navigator.userAgent);
+
 export function TopBar() {
+  const { setOpen } = usePalette();
   const { pathname } = useLocation();
+  const navigate = useNavigate();
   const current = NAV.find((item) => (item.to === "/" ? pathname === "/" : pathname.startsWith(item.to)));
   const usesWindow = pathname === "/" || pathname.startsWith("/stores") || pathname.startsWith("/compare");
   return (
@@ -19,6 +27,25 @@ export function TopBar() {
             <ComparisonPicker />
           </div>
         ) : null}
+        <Button
+          variant="outline"
+          aria-label="Search pages, stores and actions"
+          onClick={() => setOpen(true)}
+          className="size-11 px-0 md:h-9 md:w-56 md:justify-start md:gap-2 md:px-3"
+        >
+          <Search className="size-4" aria-hidden />
+          <span className="hidden text-muted md:inline">Search</span>
+          <kbd className="ml-auto hidden rounded border border-line px-1.5 text-[10px] text-muted md:inline">{IS_MAC ? "⌘K" : "Ctrl K"}</kbd>
+        </Button>
+        <Button
+          variant="outline"
+          aria-label="Start the guided story"
+          onClick={() => startStory(navigate)}
+          className="size-11 px-0 md:h-9 md:w-auto md:gap-2 md:px-3"
+        >
+          <PlayCircle className="size-4" aria-hidden />
+          <span className="hidden md:inline">Guided story</span>
+        </Button>
         <DemoBadge className="xl:hidden" />
         <ThemeToggle />
       </div>

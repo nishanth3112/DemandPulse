@@ -19,8 +19,10 @@ export function formatRevenue(v: Maybe): string {
 
 export function formatPct(v: Maybe, options: { signed?: boolean; decimals?: number } = {}): string {
   if (missing(v)) return "n/a";
-  const text = `${(v * 100).toFixed(options.decimals ?? 1)}%`;
-  return options.signed && v > 0 ? `+${text}` : text;
+  const fixed = (v * 100).toFixed(options.decimals ?? 1);
+  // A value that rounds to zero is just zero: no "-0.0%", no "+0.0%".
+  if (Number(fixed) === 0) return `${fixed.replace("-", "")}%`;
+  return `${options.signed && v > 0 ? "+" : ""}${fixed}%`;
 }
 
 export function formatNumber(v: Maybe, decimals = 2): string {

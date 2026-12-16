@@ -1,5 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router";
 import { ChartCard } from "./ChartCard";
 import { Heatmap } from "./Heatmap";
 import { divergingColor } from "./scales";
@@ -7,13 +8,15 @@ import { waterfallBars } from "./waterfall-bars";
 
 test("chart card shows a summary for screen readers and toggles a data table", async () => {
   render(
+    <MemoryRouter>
     <ChartCard
       title="Region growth"
       summary="E01 grew most, E03 fell most."
       table={{ columns: [{ key: "region", label: "Region" }, { key: "g", label: "Growth" }], rows: [{ region: "E01", g: "+1.0%" }] }}
     >
       <div>chart</div>
-    </ChartCard>,
+    </ChartCard>
+    </MemoryRouter>,
   );
   expect(screen.getByText("E01 grew most, E03 fell most.")).toHaveClass("sr-only");
   await userEvent.click(screen.getByRole("switch", { name: "View as table" }));
