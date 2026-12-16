@@ -5,8 +5,6 @@ the logic is testable without a UI framework. Revenue is the dataset's `spend`; 
 cost or margin, so nothing here is labelled profit or in a currency.
 """
 
-from dataclasses import dataclass
-
 import polars as pl
 
 COMPARISON_LABELS = {
@@ -116,29 +114,6 @@ def category_contribution(
     )
 
 
-def mission_mix(basket_mix: pl.DataFrame, formats: list[str] | None = None) -> pl.DataFrame:
-    """Share of sampled-week revenue by basket mission and type."""
-    frame = basket_mix.filter(pl.col("store_format").is_in(formats)) if formats else basket_mix
-    grouped = frame.group_by(["basket_dominant_mission", "basket_type"]).agg(
-        pl.col("revenue").sum()
-    )
-    total = grouped["revenue"].sum()
-    return grouped.with_columns((pl.col("revenue") / total).alias("revenue_share")).sort(
-        "revenue_share", descending=True
-    )
-
-
-def trading_matrix(trading_pattern: pl.DataFrame, store_format: str) -> pl.DataFrame:
-    """Revenue share of a format by weekday (rows) and hour (columns)."""
-    frame = trading_pattern.filter(pl.col("store_format") == store_format).sort("shop_hour")
-    return frame.pivot(
-        on="shop_hour",
-        index="shop_weekday",
-        values="revenue_share_of_format",
-        aggregate_function="sum",
-    ).sort("shop_weekday")
-
-
 def region_table(region_benchmark: pl.DataFrame, comparison: str) -> pl.DataFrame:
     """Regions (without the network row) ordered by like-for-like growth."""
     return (
@@ -156,18 +131,6 @@ def region_table(region_benchmark: pl.DataFrame, comparison: str) -> pl.DataFram
             "current_avg_basket_value",
         )
         .sort("lfl_revenue_growth", descending=True)
-    )
-
-
-def region_mix_matrix(region_category_mix: pl.DataFrame, comparison: str) -> pl.DataFrame:
-    """Mix index (100 = national share) by region (rows) and category (columns)."""
-    return (
-        region_category_mix.filter(pl.col("comparison") == comparison)
-        .sort("prod_code_30")
-        .pivot(
-            on="prod_code_30", index="store_region", values="mix_index", aggregate_function="first"
-        )
-        .sort("store_region")
     )
 
 
@@ -206,43 +169,6 @@ def scorecard(
     ).sort("revenue_growth", nulls_last=True)
 
 
-@dataclass(frozen=True)
-class StoreDetail:
-    profile: dict
-    drivers: pl.DataFrame
-    weekly: pl.DataFrame
-
-
-def store_detail(
-    store_scorecard: pl.DataFrame,
-    variance_store: pl.DataFrame,
-    store_week: pl.DataFrame,
-    store_code: str,
-    comparison: str,
-) -> StoreDetail:
-    """Scorecard row, revenue-driver split and weekly history for one store."""
-    card = store_scorecard.filter(
-        (pl.col("store_code") == store_code) & (pl.col("comparison") == comparison)
-    )
-    if card.height != 1:
-        raise KeyError(f"No scorecard for {store_code!r} in {comparison!r}")
-    variance = variance_store.filter(
-        (pl.col("store_code") == store_code) & (pl.col("comparison") == comparison)
-    )
-    drivers = pl.DataFrame(
-        [(label, variance[column][0]) for column, label in BRIDGE_STEPS] if variance.height else [],
-        schema={"driver": pl.String, "effect": pl.Float64},
-        orient="row",
-    )
-    weekly = (
-        store_week.filter(pl.col("store_code") == store_code)
-        .select("week_idx", "week_start", "revenue", "baskets", "units")
-        .sort("week_idx")
-        .with_columns(pl.col("revenue").rolling_mean(window_size=TREND_WINDOW).alias("rolling_13"))
-    )
-    return StoreDetail(profile=card.row(0, named=True), drivers=drivers, weekly=weekly)
-
-
 def loyalty_coverage(store_week: pl.DataFrame) -> dict[str, float]:
     """How much of revenue and baskets carries a loyalty card; customer pages cover only these."""
     totals = store_week.select(
@@ -266,19 +192,4 @@ def segment_table(rfm_summary: pl.DataFrame) -> pl.DataFrame:
         )
         .sort("_order")
         .drop("_order")
-    )
-
-
-def retention_matrix(cohort: pl.DataFrame) -> pl.DataFrame:
-    """Retention rate by cohort (rows) and periods since first purchase (columns)."""
-    return (
-        cohort.sort("periods_since_first")
-        .with_columns(pl.col("periods_since_first").cast(pl.String))
-        .pivot(
-            on="periods_since_first",
-            index="cohort_period",
-            values="retention_rate",
-            aggregate_function="first",
-        )
-        .sort("cohort_period")
     )

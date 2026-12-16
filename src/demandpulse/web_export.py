@@ -292,17 +292,30 @@ def build_risk(snap: Snapshot, scope: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def build_customers(snap: Snapshot) -> dict[str, Any]:
-    cohort = snap.table("mart_customer_cohort")
+def retention_table(cohort: pl.DataFrame) -> pl.DataFrame:
+    """Retention by cohort and full period; a full period nobody came back in reads 0, not n/a."""
     # The last period is cut short by the end of the data, which makes its retention look low.
     full = cohort.filter(pl.col("weeks_in_period") == cohort["weeks_in_period"].max())
-    retention = full.select(
-        "cohort_period", "periods_since_first", "retention_rate", "cohort_customers",
-        "is_baseline_cohort",
-    ).sort("cohort_period", "periods_since_first")  # fmt: skip
+    keys = ["cohort_period", "periods_since_first"]
+    grid = (
+        cohort.select("cohort_period", "cohort_customers", "is_baseline_cohort")
+        .unique()
+        .join(full.select("period_idx").unique(), how="cross")
+        .filter(pl.col("period_idx") >= pl.col("cohort_period"))
+        .with_columns((pl.col("period_idx") - pl.col("cohort_period")).alias("periods_since_first"))
+    )
+    return (
+        grid.join(full.select(*keys, "retention_rate"), on=keys, how="left")
+        .with_columns(pl.col("retention_rate").fill_null(0.0))
+        .select(*keys, "retention_rate", "cohort_customers", "is_baseline_cohort")
+        .sort(keys)
+    )
+
+
+def build_customers(snap: Snapshot) -> dict[str, Any]:
     return {
         "segments": table(views.segment_table(snap.table("mart_rfm_segment_summary"))),
-        "retention": table(retention),
+        "retention": table(retention_table(snap.table("mart_customer_cohort"))),
         "coverage": _clean(views.loyalty_coverage(snap.table("store_week"))),
     }
 

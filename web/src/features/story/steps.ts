@@ -54,7 +54,7 @@ export function caption(index: number, m: Manifest, d: StoryData): string | null
       const origin = m.risk.origins.at(-1);
       const h = target && origin !== undefined ? d.risk?.targets[target.id]?.origins[String(origin)]?.models[m.risk.primary_model]?.headline : undefined;
       if (!target || !h) return null;
-      const atRisk = h.revenue_at_risk === null ? "" : `; ${formatRevenue(h.revenue_at_risk)} of revenue is at risk`;
+      const atRisk = h.revenue_at_risk === null ? "" : `; ${formatRevenue(h.revenue_at_risk)} of expected revenue is below target`;
       return `${h.forecast_below_target} of ${h.stores} stores are forecast below target (${target.label})${atRisk}.`;
     }
     case 5:

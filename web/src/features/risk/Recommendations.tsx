@@ -6,12 +6,13 @@ import { formatPct, formatRevenue } from "@/lib/format";
 
 const driver = (d: string | null) => (d ?? "none").replaceAll("_", " ");
 
-export function Recommendations({ rows, origin, latestOrigin, primary, model, target, onOpen }: {
-  rows: Risk["recommendations"]; origin: number; latestOrigin: number; primary: string; model: string; target: string;
+export function Recommendations({ rows, origin, model, target, onOpen }: {
+  rows: Risk["recommendations"]; origin: number; model: string; target: string;
   onOpen: (code: string) => void;
 }) {
-  const eligible = origin === latestOrigin && model === primary;
-  const recs = eligible ? (rows ?? []).filter((r) => r.target_def === target).sort((a, b) => a.rank - b.rank) : [];
+  const forSelection = (rows ?? []).filter((r) => r.origin === origin && r.model === model);
+  const eligible = forSelection.length > 0;
+  const recs = forSelection.filter((r) => r.target_def === target).sort((a, b) => a.rank - b.rank);
   return (
     <ChartCard
       title="Where to look first"

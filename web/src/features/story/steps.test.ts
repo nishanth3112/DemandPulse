@@ -24,7 +24,7 @@ test("captions are filled from the data", () => {
     "Ensemble has the lowest error, 17.8% WAPE, against 21.7% for the seasonal naive baseline.",
   );
   expect(caption(4, manifestFixture, data)).toBe(
-    "2 of 3 stores are forecast below target (Flat: same weeks last year); 12.0K of revenue is at risk.",
+    "2 of 3 stores are forecast below target (Flat: same weeks last year); 16.5K of expected revenue is below target.",
   );
   expect(caption(5, manifestFixture, data)).toBe(
     "Move the sliders to see what a change in traffic, basket size or price and mix would do to the forecast gap.",

@@ -87,8 +87,9 @@ import `boto3`, `duckdb` or the storage, ingest and warehouse layers.
 - **Playwright** at 390, 820, 1440 and 1920 px in dark and light: every page loads without console
   errors or horizontal overflow, and the drawer, palette, story and comparison work.
 - **axe** accessibility scan at 1440 px in both themes.
-- **Bundle budget:** the first-load JavaScript (entry script and preloads, gzipped) must stay under
-  250,000 bytes; `npm run check:bundle` fails CI above it.
+- **Bundle budget:** the entry JavaScript (the entry script and its modulepreloads, gzipped) must stay
+  under 250,000 bytes; `npm run check:bundle` fails CI above it. Route chunks (the charts, for
+  example) load on top of that and are not counted.
 - **Python:** the web export and its contract on the demo snapshot are tested in `tests/`.
 
 ## Limitations

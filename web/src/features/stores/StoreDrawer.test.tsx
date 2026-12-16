@@ -68,3 +68,17 @@ test("the header shows the exported WAPE", async () => {
   await screen.findByRole("dialog");
   expect(await screen.findByText(/WAPE 8\.0%/)).toBeInTheDocument();
 });
+
+test("drawer links keep the comparison window but not other filters", async () => {
+  renderDrawer("/stores?window=window_vs_prior&region=E01&store=STORE00001");
+  await screen.findByRole("dialog");
+  await userEvent.click(await screen.findByRole("button", { name: "Add to comparison" }));
+  expect(location).toBe("/compare?stores=STORE00001&window=window_vs_prior");
+});
+
+test("open in forecasts keeps the comparison window", async () => {
+  renderDrawer("/stores?window=window_vs_prior&store=STORE00001");
+  await screen.findByRole("dialog");
+  await userEvent.click(await screen.findByRole("button", { name: /Open in forecasts/ }));
+  expect(location).toBe("/forecasts?explore=STORE00001&window=window_vs_prior");
+});

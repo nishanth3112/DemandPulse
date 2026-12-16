@@ -52,18 +52,23 @@ export default function StoresPage() {
           Like-for-like only
         </label>
       </div>
-      <QueryView query={stores} loading={<LoadingCard height={420} />}>
-        {(s) => {
-          const all = s.comparisons[id] ?? [];
-          const rows = sortScorecard(filterScorecard(all, { region, format, lfl: lfl === "1", q }), sort, dir);
-          if (!rows.length) return <EmptyState title="No stores match these filters" hint="Clear the search or a filter." />;
-          return (
-            <>
-              <p className="mb-2 text-xs text-muted">{rows.length} of {all.length} stores</p>
-              <ScorecardTable rows={rows} sort={sort} dir={dir} onSort={onSort} onOpen={open} />
-            </>
-          );
-        }}
+      {/* Wait for the manifest so a deep-linked ?window= never flashes the default window's rows. */}
+      <QueryView query={manifest} loading={<LoadingCard height={420} />}>
+        {() => (
+          <QueryView query={stores} loading={<LoadingCard height={420} />}>
+            {(s) => {
+              const all = s.comparisons[id] ?? [];
+              const rows = sortScorecard(filterScorecard(all, { region, format, lfl: lfl === "1", q }), sort, dir);
+              if (!rows.length) return <EmptyState title="No stores match these filters" hint="Clear the search or a filter." />;
+              return (
+                <>
+                  <p className="mb-2 text-xs text-muted">{rows.length} of {all.length} stores</p>
+                  <ScorecardTable rows={rows} sort={sort} dir={dir} onSort={onSort} onOpen={open} />
+                </>
+              );
+            }}
+          </QueryView>
+        )}
       </QueryView>
     </>
   );

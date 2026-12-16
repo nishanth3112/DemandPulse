@@ -1,6 +1,6 @@
 import { render } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router";
-import { useComparison } from "./comparison";
+import { useComparison, withWindow } from "./comparison";
 
 let manifest: { comparisons: { id: string; label: string }[] } | undefined;
 vi.mock("@/lib/data/queries", () => ({ useManifest: () => ({ data: manifest }) }));
@@ -37,4 +37,14 @@ test("is ready with the requested window once loaded", () => {
 test("an unknown window falls back to the first id", () => {
   manifest = loaded;
   expect(setup("/?window=nope").id).toBe("window_vs_prior");
+});
+
+const IDS = ["window_vs_prior", "window_vs_year_ago"];
+
+test("withWindow carries only a known window from the current search", () => {
+  expect(withWindow("/stores", "?window=window_vs_prior&region=E01&store=S1", IDS)).toBe("/stores?window=window_vs_prior");
+  expect(withWindow("/compare?stores=A,B", "?window=window_vs_prior", IDS)).toBe("/compare?stores=A,B&window=window_vs_prior");
+  expect(withWindow("/stores", "?region=E01", IDS)).toBe("/stores");
+  expect(withWindow("/stores", "?window=nope", IDS)).toBe("/stores");
+  expect(withWindow("/stores", "", [])).toBe("/stores");
 });

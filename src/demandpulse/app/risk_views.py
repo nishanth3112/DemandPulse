@@ -61,34 +61,6 @@ def accuracy_by_level(tables: dict[str, pl.DataFrame], run: str) -> pl.DataFrame
     return pl.concat(frames)
 
 
-def network_forecast(weeks: pl.DataFrame, run: str, origin: int, models: list[str]) -> pl.DataFrame:
-    """Actual and forecast network revenue by week for one origin: columns week_start, series, y."""
-    window = weeks.filter((pl.col("run") == run) & (pl.col("origin") == origin))
-    if not window.height:
-        raise ValueError(f"No forecasts for run {run!r} at origin {origin}")
-    actual = (
-        window.filter(pl.col("model") == window["model"].min())
-        .select("week_start", pl.lit("Actual").alias("series"), pl.col("actual").alias("y"))
-        .sort("week_start")
-    )
-    forecasts = [
-        window.filter(pl.col("model") == m)
-        .select(
-            "week_start",
-            pl.lit(MODEL_LABELS.get(m, m)).alias("series"),
-            pl.col("forecast").alias("y"),
-        )
-        .sort("week_start")
-        for m in models
-        if m in set(window["model"])
-    ]
-    return pl.concat([actual, *forecasts])
-
-
-def risk_origins(windows: pl.DataFrame, model: str) -> list[int]:
-    return sorted(windows.filter(pl.col("model") == model)["origin"].unique().to_list())
-
-
 def risk_table(
     windows: pl.DataFrame,
     stores: pl.DataFrame,
@@ -134,26 +106,6 @@ def risk_headline(table: pl.DataFrame) -> dict[str, float | None]:
         else None,
         "missed_in_hindsight": float(table["realised_miss"].mean()) if n else None,
     }
-
-
-def ranking_view(summary: pl.DataFrame, target_def: str, k_fraction: float) -> pl.DataFrame:
-    """Backtest precision, lift and revenue captured by model and score, best precision first."""
-    return (
-        summary.filter(
-            (pl.col("target_def") == target_def)
-            & (pl.col("k_fraction") == k_fraction)
-            & pl.col("precision").is_not_null()
-        )
-        .with_columns(
-            pl.col("model").replace(MODEL_LABELS).alias("model_label"),
-            pl.col("score").replace(SCORE_LABELS).alias("score_label"),
-        )
-        .select(
-            "model", "score", "model_label", "score_label", "origins", "base_rate", "precision",
-            "recall", "lift", "capture",
-        )
-        .sort("precision", descending=True)
-    )  # fmt: skip
 
 
 def classifier_metrics(document: dict, target_def: str) -> dict[str, float]:

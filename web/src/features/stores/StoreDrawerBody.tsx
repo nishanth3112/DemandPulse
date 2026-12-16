@@ -8,7 +8,7 @@ import { modelColor } from "@/components/charts/models";
 import { chartTheme } from "@/components/charts/theme";
 import { EmptyState } from "@/components/states";
 import { Button } from "@/components/ui/button";
-import { useComparison } from "@/lib/comparison";
+import { useComparison, useWithWindow } from "@/lib/comparison";
 import { useManifest, usePage } from "@/lib/data/queries";
 import type { StoreFile } from "@/lib/data/schemas";
 import { formatNumber, formatPct, formatRevenue } from "@/lib/format";
@@ -21,6 +21,7 @@ export default function StoreDrawerBody({ file }: { file: StoreFile }) {
   const { id: comparisonId, window: comparison } = useComparison();
   const navigate = useNavigate();
   const location = useLocation();
+  const link = useWithWindow();
   const animate = useChartAnimation();
   const { profile } = file;
   const card = file.scorecard.find((s) => s.comparison === comparisonId);
@@ -37,7 +38,7 @@ export default function StoreDrawerBody({ file }: { file: StoreFile }) {
     // Only the compare page carries a selection; elsewhere a comparison starts from this store.
     const current = location.pathname === "/compare" ? (new URLSearchParams(location.search).get("stores")?.split(",").filter(Boolean) ?? []) : [];
     const next = [...new Set([...current, profile.store_code])].slice(-4);
-    navigate(`/compare?stores=${next.join(",")}`);
+    navigate(link(`/compare?stores=${next.join(",")}`));
   };
   return (
     <div className="mt-1 flex flex-col gap-4">
@@ -129,7 +130,7 @@ export default function StoreDrawerBody({ file }: { file: StoreFile }) {
         <Button variant="outline" className="h-11 md:h-9" onClick={addToComparison}>
           <GitCompareArrows className="size-4" aria-hidden /> Add to comparison
         </Button>
-        <Button variant="outline" className="h-11 md:h-9" onClick={() => navigate(`/forecasts?explore=${profile.store_code}`)}>
+        <Button variant="outline" className="h-11 md:h-9" onClick={() => navigate(link(`/forecasts?explore=${profile.store_code}`))}>
           <ArrowUpRight className="size-4" aria-hidden /> Open in forecasts
         </Button>
       </div>

@@ -61,7 +61,8 @@ jobs:
           uv run demandpulse web export --snapshot "$RUNNER_TEMP/demo/app" --out web/public/data
           python3 -c "import json,sys; m=json.load(open('web/public/data/manifest.json')); sys.exit(0 if m['synthetic'] is True else 'refusing to deploy non-synthetic data')"
 
-      # Dependencies install without the Vercel token in the environment.
+      # npm ci runs without the Vercel token in the environment; `vercel build` below may still
+      # reinstall dependencies itself, with the token present.
       - name: Install the site's dependencies and the Vercel CLI
         if: steps.gate.outputs.ready == 'true'
         working-directory: web
@@ -92,6 +93,9 @@ jobs:
         if: steps.gate.outputs.ready == 'true' && github.event_name == 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
-          URL: ${{ steps.deploy.outputs.url }}
+          GH_REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          BODY: "Preview (demo data): ${{ steps.deploy.outputs.url }}"
+        # Edit the bot's last comment so each push does not add a new one; the first push creates it.
         run: |
-          gh pr comment "${{ github.event.pull_request.number }}" --repo "${{ github.repository }}" --body "Preview (demo data): $URL"
+          gh pr comment "$PR" --edit-last --body "$BODY" || gh pr comment "$PR" --body "$BODY"

@@ -5,7 +5,7 @@ import { Rise, RiseItem } from "@/components/motion";
 import { EmptyState, LoadingCard, QueryView } from "@/components/states";
 import { AtRiskStores } from "@/features/risk/AtRiskStores";
 import { ClassifierVerdict } from "@/features/risk/ClassifierVerdict";
-import { filterRiskStores } from "@/features/risk/model";
+import { filterRiskStores, riskHeadline } from "@/features/risk/model";
 import { RankingQuality } from "@/features/risk/RankingQuality";
 import { Recommendations } from "@/features/risk/Recommendations";
 import { RiskNotes } from "@/features/risk/RiskNotes";
@@ -48,6 +48,9 @@ function RiskBody({ m, r }: { m: NonNullable<ReturnType<typeof useManifest>["dat
   const origins_ = r.targets[target]?.origins[origin];
   const selected = origins_?.models[model];
   const planner = origins_?.models[m.risk.primary_model]?.stores ?? [];
+  const shown = selected ? filterRiskStores(selected.stores, region, format) : [];
+  // Unfiltered, show the exported headline as is; a test keeps riskHeadline equal to it.
+  const headline = selected && region === null && format === null ? selected.headline : riskHeadline(shown);
   return (
     <div className="flex flex-col gap-4">
       <div className="grid grid-cols-2 gap-2 md:flex md:flex-wrap">
@@ -63,14 +66,14 @@ function RiskBody({ m, r }: { m: NonNullable<ReturnType<typeof useManifest>["dat
       ) : (
         <>
           <Rise className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-            <RiseItem><KpiCard label="Stores scored" value={selected.headline.stores} format={formatCount} /></RiseItem>
-            <RiseItem><KpiCard label="Forecast below target" value={selected.headline.forecast_below_target} format={formatCount} /></RiseItem>
-            <RiseItem><KpiCard label="Expected revenue below target" value={selected.headline.revenue_at_risk} format={formatRevenue} /></RiseItem>
-            <RiseItem><KpiCard label="Missed in hindsight" value={selected.headline.missed_in_hindsight} format={(v) => formatPct(v)} /></RiseItem>
+            <RiseItem><KpiCard label="Stores scored" value={headline.stores} format={formatCount} /></RiseItem>
+            <RiseItem><KpiCard label="Forecast below target" value={headline.forecast_below_target} format={formatCount} /></RiseItem>
+            <RiseItem><KpiCard label="Expected revenue below target" value={headline.revenue_at_risk} format={formatRevenue} /></RiseItem>
+            <RiseItem><KpiCard label="Missed in hindsight" value={headline.missed_in_hindsight} format={(v) => formatPct(v)} /></RiseItem>
           </Rise>
           <div className="grid gap-4 xl:grid-cols-2">
-            <AtRiskStores rows={filterRiskStores(selected.stores, region, format)} onOpen={open} />
-            <Recommendations rows={r.recommendations} origin={Number(origin)} latestOrigin={latest} primary={m.risk.primary_model} model={model} target={target} onOpen={open} />
+            <AtRiskStores rows={shown} onOpen={open} />
+            <Recommendations rows={r.recommendations} origin={Number(origin)} model={model} target={target} onOpen={open} />
           </div>
         </>
       )}

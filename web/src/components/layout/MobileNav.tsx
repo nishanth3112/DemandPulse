@@ -3,12 +3,14 @@ import { useState } from "react";
 import { NavLink } from "react-router";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+import { useWithWindow } from "@/lib/comparison";
 import { NAV } from "@/lib/nav";
 import { cn } from "@/lib/utils";
 import { Brand } from "./Brand";
 
 export function MobileNav() {
   const [open, setOpen] = useState(false);
+  const link = useWithWindow();
   return (
     <Sheet open={open} onOpenChange={setOpen}>
       <SheetTrigger asChild>
@@ -23,7 +25,7 @@ export function MobileNav() {
           {NAV.map(({ to, label, icon: Icon }) => (
             <NavLink
               key={to}
-              to={to}
+              to={link(to)}
               end={to === "/"}
               onClick={() => setOpen(false)}
               className={({ isActive }) =>

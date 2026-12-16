@@ -55,3 +55,10 @@ def test_flags_private_key_block(tmp_path):
     header = "-----BEGIN " + "RSA PRIVATE KEY-----"
     repo = make_repo(tmp_path, {"id_rsa": header.encode()})
     assert any("private key" in p for p in check_repo(repo))
+
+
+def test_flags_tracked_web_data_exports(tmp_path):
+    files = {"web/public/data/manifest.json": b"{}", "web/public/x.svg": b"<svg/>"}
+    repo = make_repo(tmp_path, files)
+    problems = check_repo(repo)
+    assert problems == ["web/public/data/manifest.json: generated web data export"]

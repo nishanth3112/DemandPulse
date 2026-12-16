@@ -97,6 +97,31 @@ def test_risk_has_every_target_origin_and_model_with_a_headline(exported):
         assert "realised_miss" in primary["stores"]["columns"]
 
 
+def test_every_risk_headline_is_the_aggregate_of_its_exported_stores(exported):
+    # The site recomputes the headline from the stores rows when a region or format is chosen,
+    # with exactly these rules; this keeps that recomputation equal to Python on unfiltered data.
+    out, _ = exported
+    risk = load(out, "risk.json")
+    checked = 0
+    for target in risk["targets"].values():
+        for origin in target["origins"].values():
+            for model in origin["models"].values():
+                stores = rows(model["stores"])
+                at_risk = [s["revenue_at_risk"] for s in stores if s["revenue_at_risk"] is not None]
+                n = len(stores)
+                expected = {
+                    "stores": n,
+                    "forecast_below_target": sum(s["forecast_shortfall"] > 0 for s in stores),
+                    "revenue_at_risk": sum(at_risk) if at_risk else None,
+                    "missed_in_hindsight": sum(s["realised_miss"] for s in stores) / n
+                    if n
+                    else None,
+                }
+                assert model["headline"] == pytest.approx(expected, abs=1e-4 * max(n, 1))
+                checked += 1
+    assert checked
+
+
 def test_store_file_holds_that_stores_history_and_forecasts(exported, app_snapshot_dir):
     out, _ = exported
     snap = Snapshot(app_snapshot_dir)
@@ -112,8 +137,40 @@ def test_retention_drops_the_short_final_period(exported, app_snapshot_dir):
     out, _ = exported
     cohort = Snapshot(app_snapshot_dir).table("mart_customer_cohort")
     full = cohort["weeks_in_period"].max()
-    kept = rows(load(out, "customers.json")["retention"])
-    assert len(kept) == cohort.filter(pl.col("weeks_in_period") == full).height
+    retention = rows(load(out, "customers.json")["retention"])
+    kept = {(r["cohort_period"], r["periods_since_first"]) for r in retention}
+    short = cohort.filter(pl.col("weeks_in_period") < full)
+    since = short["period_idx"] - short["cohort_period"]
+    assert kept.isdisjoint(zip(short["cohort_period"], since, strict=True))
+    assert len(kept) >= cohort.filter(pl.col("weeks_in_period") == full).height
+
+
+def test_retention_fills_full_periods_without_returning_customers_with_zero():
+    # Cohort 2 had nobody back in period 3; period 4 is short (2 weeks) and stays out.
+    cohort = pl.DataFrame(
+        {
+            "cohort_period": [1, 1, 1, 1, 2, 2, 1, 2],
+            "period_idx": [1, 2, 3, 4, 2, 4, 5, 5],
+            "weeks_in_period": [4, 4, 4, 4, 4, 4, 2, 2],
+            "retention_rate": [1.0, 0.5, 0.4, 0.3, 1.0, 0.2, 0.1, 0.1],
+            "cohort_customers": [10, 10, 10, 10, 5, 5, 10, 5],
+            "is_baseline_cohort": [True, True, True, True, False, False, True, False],
+        }
+    ).with_columns((pl.col("period_idx") - pl.col("cohort_period")).alias("periods_since_first"))
+    got = web_export.retention_table(cohort)
+    assert got.columns == [
+        "cohort_period", "periods_since_first", "retention_rate", "cohort_customers",
+        "is_baseline_cohort",
+    ]  # fmt: skip
+    assert got.rows() == [
+        (1, 0, 1.0, 10, True),
+        (1, 1, 0.5, 10, True),
+        (1, 2, 0.4, 10, True),
+        (1, 3, 0.3, 10, True),
+        (2, 0, 1.0, 5, False),
+        (2, 1, 0.0, 5, False),
+        (2, 2, 0.2, 5, False),
+    ]
 
 
 def test_no_customer_or_basket_level_columns_anywhere(exported):

@@ -1,14 +1,18 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { manifestFixture, riskFixture } from "@/test/fixtures";
+import type { Risk } from "@/lib/data/schemas";
 import RiskPage from "./RiskPage";
 
-function renderPage(url = "/risk") {
+// Count-ups show their final value at once, so the numbers can be asserted without waiting.
+vi.mock("motion/react", async (orig) => ({ ...(await orig<typeof import("motion/react")>()), useReducedMotion: () => true }));
+
+function renderPage(url = "/risk", risk: Risk = riskFixture) {
   const client = new QueryClient();
   client.setQueryData(["manifest"], manifestFixture);
-  client.setQueryData(["page", "risk"], riskFixture);
+  client.setQueryData(["page", "risk"], risk);
   const router = createMemoryRouter([{ path: "/risk", element: <RiskPage /> }], { initialEntries: [url] });
   render(<QueryClientProvider client={client}><RouterProvider router={router} /></QueryClientProvider>);
 }
@@ -40,14 +44,44 @@ test("a missing dominant driver reads none", () => {
   expect(screen.getAllByText("none").length).toBeGreaterThan(0);
 });
 
+const tile = (label: string) => screen.getAllByText(label).find((el) => el.nextElementSibling)?.nextElementSibling?.textContent;
+
 test("moving the Traffic slider changes the planner's Gap after", async () => {
   renderPage();
-  const label = (await screen.findAllByText("Gap after")).find((el) => el.nextElementSibling);
-  const read = () => label?.nextElementSibling?.textContent ?? "";
-  await waitFor(() => expect(read()).toMatch(/\d/));
-  await new Promise((r) => setTimeout(r, 1200));
-  const before = read();
+  expect(tile("Gap before")).toBe("20.0K");
+  expect(tile("Gap after")).toBe("16.4K");
   screen.getByRole("slider", { name: /Traffic/ }).focus();
   await userEvent.keyboard("{ArrowRight}{ArrowRight}{ArrowRight}{ArrowRight}");
-  await waitFor(() => expect(read()).not.toBe(before), { timeout: 3000 });
+  expect(tile("Gap after")).toBe("12.8K");
+});
+
+test("with no region or format the tiles show the exported headline", () => {
+  renderPage();
+  expect(tile("Stores scored")).toBe("3");
+  expect(tile("Forecast below target")).toBe("2");
+  expect(tile("Expected revenue below target")).toBe("16.5K");
+  expect(tile("Missed in hindsight")).toBe("66.7%");
+});
+
+test("the tiles follow the region and format filters", () => {
+  renderPage("/risk?region=E01");
+  expect(tile("Stores scored")).toBe("2");
+  expect(tile("Forecast below target")).toBe("1");
+  expect(tile("Expected revenue below target")).toBe("13.5K");
+  expect(tile("Missed in hindsight")).toBe("50.0%");
+});
+
+test("recommendations follow the selected origin and model", () => {
+  const extra = { ...riskFixture.recommendations![0]!, origin: 13, rank: 1, store_code: "STORE00003" };
+  renderPage("/risk?origin=13", { ...riskFixture, recommendations: [...riskFixture.recommendations!, extra] });
+  const recs = within(screen.getByRole("region", { name: "Where to look first" }));
+  expect(recs.getAllByRole("button", { name: "Open STORE00003" }).length).toBeGreaterThan(0);
+  expect(recs.queryByRole("button", { name: "Open STORE00001" })).not.toBeInTheDocument();
+});
+
+test("recommendations for another model are not shown", () => {
+  renderPage("/risk?model=own_trend");
+  const recs = within(screen.getByRole("region", { name: "Where to look first" }));
+  expect(recs.queryByRole("button", { name: "Open STORE00001" })).not.toBeInTheDocument();
+  expect(recs.getByText(/only for the latest origin/i)).toBeInTheDocument();
 });

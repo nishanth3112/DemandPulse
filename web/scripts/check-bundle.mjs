@@ -1,4 +1,5 @@
-// First-load JavaScript budget: the entry script plus every modulepreload in dist/index.html, gzipped.
+// Entry JavaScript budget: the entry script plus every modulepreload in dist/index.html, gzipped.
+// Route chunks (charts and other lazy pages) load on top and are not counted.
 import { readFileSync } from "node:fs";
 import { gzipSync } from "node:zlib";
 
@@ -15,7 +16,7 @@ for (const file of files) {
   total += size;
   console.log(`${file}: ${size} bytes gzip`);
 }
-console.log(`First-load JavaScript: ${total} bytes gzip (budget ${budget}).`);
+console.log(`Entry JavaScript: ${total} bytes gzip (budget ${budget}).`);
 if (total > budget) {
   console.error(`Over budget by ${total - budget} bytes.`);
   process.exit(1);

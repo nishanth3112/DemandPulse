@@ -42,27 +42,6 @@ def test_accuracy_by_level_has_every_level_for_every_model(forecast_tables):
     assert table.group_by("level").len()["len"].to_list() == [2, 2, 2, 2]
 
 
-def test_network_forecast_has_actual_and_one_line_per_model(snap):
-    weeks = snap.table("forecast_network_weeks")
-    lines = risk_views.network_forecast(weeks, "main", 104, ["ensemble", "lightgbm"])
-    assert set(lines["series"]) == {
-        "Actual",
-        risk_views.MODEL_LABELS["ensemble"],
-        risk_views.MODEL_LABELS["lightgbm"],
-    }
-    assert lines.filter(pl.col("series") == "Actual").height == 13
-
-
-def test_network_forecast_for_an_origin_not_in_the_run_is_an_error(snap):
-    with pytest.raises(ValueError, match="No forecasts"):
-        risk_views.network_forecast(snap.table("forecast_network_weeks"), "main", 85, ["ensemble"])
-
-
-def test_risk_origins_lists_what_the_runs_covered(snap):
-    origins = risk_views.risk_origins(snap.table("risk_windows_store"), "ensemble")
-    assert origins == [78, 85, 91, 98, 104]
-
-
 def test_risk_table_is_riskiest_first_and_filters_stores(snap):
     table = stores_at_risk(snap)
     assert table.height == 45
@@ -89,13 +68,6 @@ def test_headline_counts_forecast_misses_risk_and_hindsight(snap):
     empty = risk_views.risk_headline(table.head(0))
     assert empty["stores"] == 0
     assert empty["revenue_at_risk"] is None
-
-
-def test_ranking_view_hides_scores_that_cannot_rank_and_sorts_by_precision(snap):
-    view = risk_views.ranking_view(snap.table("risk_ranking_summary_store"), TARGET, 0.1)
-    assert view["precision"].is_sorted(descending=True)
-    assert view["precision"].null_count() == 0
-    assert {"ensemble", "own_trend", "random"} <= set(view["model"])
 
 
 def test_classifier_verdict_is_computed_from_the_numbers(snap):

@@ -137,12 +137,12 @@ export const forecastsFixture: Forecasts = { runs: { main: run(1), robustness: r
 
 const riskStore = (code: string, region: string, format: string, shortfall: number, p: number | null, missed: boolean) => ({
   store_code: code, store_region: region, store_format: format, target: 100_000, forecast: 100_000 - shortfall,
-  forecast_shortfall: shortfall, relative_gap: shortfall / 100_000, p_shortfall: p, revenue_at_risk: p === null ? null : shortfall * p,
+  forecast_shortfall: shortfall, relative_gap: shortfall / 100_000, p_shortfall: p, revenue_at_risk: p === null ? null : Math.max(shortfall, 0) * p,
   actual: 100_000 - shortfall * 0.8, realised_miss: missed,
 });
 
 const riskModel = (scale: number) => ({
-  headline: { stores: 3, forecast_below_target: 2, revenue_at_risk: 12_000 * scale, missed_in_hindsight: 2 / 3 },
+  headline: { stores: 3, forecast_below_target: 2, revenue_at_risk: 16_500 * scale, missed_in_hindsight: 2 / 3 },
   stores: [
     riskStore("STORE00001", "E01", "LS", 15_000 * scale, 0.9, true),
     riskStore("STORE00002", "W02", "SS", 5_000 * scale, 0.6, true),

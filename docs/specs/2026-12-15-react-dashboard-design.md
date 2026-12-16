@@ -232,8 +232,11 @@ Scripts in `web/package.json`: `dev`, `build`, `preview`, `lint`, `typecheck`, `
 - Pull requests: build as in CI, then `vercel deploy --prebuilt`; the preview URL is posted on the PR.
 - Merge to `main`: `vercel deploy --prebuilt --prod`.
 - Only demo data is built in CI.
-- Owner setup: create the Vercel project (no framework build; output comes from CI) and add the
-  repository secrets `VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID`.
+- The site is built in CI, not by Vercel: from `web/`, `vercel pull`, `vercel build`, then
+  `vercel deploy --prebuilt` (with `--prod` on `main`).
+- Owner setup: create the Vercel project with the Vite framework preset and the Root Directory left
+  blank (the CLI already runs from `web/`), and add the repository secrets `VERCEL_TOKEN`,
+  `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID`.
 
 ### `vercel.json`
 
@@ -244,7 +247,8 @@ Scripts in `web/package.json`: `dev`, `build`, `preview`, `lint`, `typecheck`, `
 
 ### Performance
 
-Initial JavaScript under about 250 KB compressed, route-level code splitting, self-hosted fonts, the
+Entry JavaScript (the entry script and its modulepreloads) under 250,000 bytes gzip, with route chunks
+such as the charts loading on top; route-level code splitting, self-hosted fonts, the
 overview usable within about 2 s on a mid-range phone.
 
 ### Repository hygiene

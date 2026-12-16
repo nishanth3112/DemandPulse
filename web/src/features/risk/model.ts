@@ -43,3 +43,14 @@ export function rankingRows(ranking: Risk["ranking"], grain: string, target: str
 export function filterRiskStores(rows: RiskStore[], region: string | null, format: string | null) {
   return rows.filter((r) => (region === null || r.store_region === region) && (format === null || r.store_format === format));
 }
+
+/** Port of demandpulse.app.risk_views.risk_headline, so the tiles can follow a region or format filter. */
+export function riskHeadline(rows: RiskStore[]) {
+  const atRisk = rows.flatMap((r) => (r.revenue_at_risk === null ? [] : [r.revenue_at_risk]));
+  return {
+    stores: rows.length,
+    forecast_below_target: rows.filter((r) => r.forecast_shortfall > 0).length,
+    revenue_at_risk: atRisk.length ? atRisk.reduce((a, v) => a + v, 0) : null,
+    missed_in_hindsight: rows.length ? rows.filter((r) => r.realised_miss).length / rows.length : null,
+  };
+}

@@ -6,6 +6,8 @@ import { createMemoryRouter, RouterProvider, useLocation } from "react-router";
 import { manifestFixture, storesFixture } from "@/test/fixtures";
 import StoresPage from "./StoresPage";
 
+afterEach(() => vi.unstubAllGlobals());
+
 let location = "";
 function Probe() {
   const loc = useLocation();
@@ -54,4 +56,13 @@ test("opening a store writes the store parameter", async () => {
 test("a search with no match shows an empty state", () => {
   renderPage("/stores?q=zzz");
   expect(screen.getByText("No stores match these filters")).toBeInTheDocument();
+});
+
+test("a deep-linked window shows the loading state, not default-window rows, until the manifest loads", () => {
+  vi.stubGlobal("fetch", () => new Promise(() => {}));
+  const client = new QueryClient();
+  client.setQueryData(["page", "stores"], storesFixture);
+  const router = createMemoryRouter([{ path: "/stores", element: <StoresPage /> }], { initialEntries: ["/stores?window=window_vs_prior"] });
+  render(<QueryClientProvider client={client}><RouterProvider router={router} /></QueryClientProvider>);
+  expect(screen.queryByRole("table")).not.toBeInTheDocument();
 });

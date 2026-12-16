@@ -1,5 +1,5 @@
 import { riskFixture } from "@/test/fixtures";
-import { customScenario, filterRiskStores, rankingRows } from "./model";
+import { customScenario, filterRiskStores, rankingRows, riskHeadline, type RiskStore } from "./model";
 
 const stores = [
   { store_code: "A", forecast: 100, target: 110 },
@@ -38,4 +38,23 @@ test("risk stores filter by region and format", () => {
   const all = riskFixture.targets.flat_yoy!.origins["17"]!.models.ensemble!.stores;
   expect(filterRiskStores(all, "E01", null).map((r) => r.store_code)).toEqual(["STORE00001", "STORE00003"]);
   expect(filterRiskStores(all, null, "SS")).toHaveLength(2);
+});
+
+const flat = riskFixture.targets.flat_yoy!.origins["17"]!.models.ensemble!;
+
+test("the headline of all stores is the exported headline", () => {
+  expect(riskHeadline(flat.stores)).toEqual(flat.headline);
+});
+
+test("the headline follows the filtered stores like risk_headline in Python", () => {
+  expect(riskHeadline(filterRiskStores(flat.stores, "E01", null))).toEqual({
+    stores: 2, forecast_below_target: 1, revenue_at_risk: 13_500, missed_in_hindsight: 0.5,
+  });
+});
+
+test("revenue at risk skips nulls and is null only when every store lacks it; no stores give zeros and nulls", () => {
+  const rows: RiskStore[] = flat.stores.map((s, i) => ({ ...s, revenue_at_risk: i === 0 ? null : s.revenue_at_risk }));
+  expect(riskHeadline(rows).revenue_at_risk).toBe(3_000);
+  expect(riskHeadline(rows.map((s) => ({ ...s, revenue_at_risk: null }))).revenue_at_risk).toBeNull();
+  expect(riskHeadline([])).toEqual({ stores: 0, forecast_below_target: 0, revenue_at_risk: null, missed_in_hindsight: null });
 });

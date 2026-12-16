@@ -4,7 +4,7 @@ import { useLocation, useNavigate, useSearchParams } from "react-router";
 import { CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { startStory } from "@/lib/story";
 import { SORT_KEYS, filterScorecard, scorecardCsvRows, SCORECARD_CSV_COLUMNS, sortScorecard, type SortKey } from "@/features/stores/model";
-import { useComparison } from "@/lib/comparison";
+import { useComparison, useWithWindow } from "@/lib/comparison";
 import { csvFileName, downloadCsv, toCsv } from "@/lib/csv";
 import { pageQueryOptions, useManifest } from "@/lib/data/queries";
 import { NAV } from "@/lib/nav";
@@ -29,8 +29,8 @@ export default function CommandPaletteBody() {
     setOpen(false);
     action();
   };
-  const windowParam = params.get("window");
-  const go = (to: string) => navigate({ pathname: to, search: windowParam ? `?window=${encodeURIComponent(windowParam)}` : "" });
+  const link = useWithWindow();
+  const go = (to: string) => navigate(link(to));
 
   const usesWindow = pathname === "/" || pathname.startsWith("/stores") || pathname.startsWith("/compare");
   const setWindow = (id: string) => {
