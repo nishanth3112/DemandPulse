@@ -40,6 +40,53 @@ jobs:
       - name: Tests
         run: uv run pytest --cov --cov-report=term-missing -m "not integration"
 
+  web:
+    name: web
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Build the demo data and export it for the site (synthetic only)
+        working-directory: .
+        run: |
+          uv sync --locked
+          uv run demandpulse demo --out "$RUNNER_TEMP/demo"
+          uv run demandpulse web export --snapshot "$RUNNER_TEMP/demo/app" --out web/public/data
+
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - name: First-load budget
+        run: npm run check:bundle
+
+      - name: Install the Playwright browser
+        run: npx playwright install --with-deps chromium
+      - name: End-to-end and accessibility checks
+        run: npm run e2e
+
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-results
+          path: web/test-results
+          retention-days: 7
+
   docker:
     name: docker
     runs-on: ubuntu-latest

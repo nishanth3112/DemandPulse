@@ -1,0 +1,97 @@
+name: Deploy web
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-web-${{ github.ref }}
+  # Superseded previews can stop; a production deploy always finishes.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  deploy:
+    name: deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - name: Skip until the Vercel project and secrets exist
+        id: gate
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+        run: |
+          if [ -z "$VERCEL_TOKEN" ] || [ -z "$VERCEL_ORG_ID" ] || [ -z "$VERCEL_PROJECT_ID" ]; then
+            echo "Vercel secrets are not set (or this is a fork); skipping the deploy."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.gate.outputs.ready == 'true'
+
+      # Third-party action in a job that holds the Vercel token: pinned to a commit, not a movable tag.
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
+        if: steps.gate.outputs.ready == 'true'
+        with:
+          enable-cache: true
+
+      - uses: actions/setup-node@v4
+        if: steps.gate.outputs.ready == 'true'
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Build the demo data and export it (synthetic only)
+        if: steps.gate.outputs.ready == 'true'
+        run: |
+          uv sync --locked
+          uv run demandpulse demo --out "$RUNNER_TEMP/demo"
+          uv run demandpulse web export --snapshot "$RUNNER_TEMP/demo/app" --out web/public/data
+          python3 -c "import json,sys; m=json.load(open('web/public/data/manifest.json')); sys.exit(0 if m['synthetic'] is True else 'refusing to deploy non-synthetic data')"
+
+      # Dependencies install without the Vercel token in the environment.
+      - name: Install the site's dependencies and the Vercel CLI
+        if: steps.gate.outputs.ready == 'true'
+        working-directory: web
+        run: |
+          npm ci
+          npm install --global vercel@69.2.0
+
+      # Runs from web/, so the Vercel project's Root Directory setting must stay blank.
+      # The CLI reads VERCEL_TOKEN from the environment, so the token is never on a command line.
+      - name: Build and deploy with the Vercel CLI
+        if: steps.gate.outputs.ready == 'true'
+        id: deploy
+        working-directory: web
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+        run: |
+          set -euo pipefail
+          if [ "${{ github.event_name }}" = "push" ]; then ENV=production; PROD=--prod; else ENV=preview; PROD=; fi
+          vercel pull --yes --environment="$ENV"
+          vercel build $PROD
+          url=$(vercel deploy --prebuilt $PROD)
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+          echo "Deployed: $url"
+
+      - name: Post the preview link on the pull request
+        if: steps.gate.outputs.ready == 'true' && github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          URL: ${{ steps.deploy.outputs.url }}
+        run: |
+          gh pr comment "${{ github.event.pull_request.number }}" --repo "${{ github.repository }}" --body "Preview (demo data): $URL"

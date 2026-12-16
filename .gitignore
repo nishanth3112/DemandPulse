@@ -44,6 +44,7 @@ web/public/data/
 web/node_modules/
 web/dist/
 web/coverage/
+web/.vercel/
 web/test-results/
 web/playwright-report/
 web/*.tsbuildinfo
