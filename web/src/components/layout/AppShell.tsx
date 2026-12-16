@@ -2,6 +2,7 @@ import { AnimatePresence, MotionConfig } from "motion/react";
 import type { ReactNode } from "react";
 import { useLocation, useOutlet } from "react-router";
 import { PageTransition } from "@/components/motion";
+import { StoreDrawer } from "@/features/stores/StoreDrawer";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { Sidebar } from "./Sidebar";
 import { TopBar } from "./TopBar";
@@ -25,6 +26,7 @@ export function AppShell() {
             </main>
           </div>
         </div>
+        <StoreDrawer />
       </TooltipProvider>
     </MotionConfig>
   );

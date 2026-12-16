@@ -36,7 +36,7 @@ export function ChartCard({
         <div className="flex flex-wrap items-center gap-2">
           {actions}
           {table ? (
-            <label htmlFor={switchId} className="flex items-center gap-2 text-xs text-muted">
+            <label htmlFor={switchId} className="flex min-h-11 items-center gap-2 px-1 text-xs text-muted md:min-h-0 md:px-0">
               <Switch id={switchId} checked={asTable} onCheckedChange={setAsTable} aria-label="View as table" />
               Table
             </label>
