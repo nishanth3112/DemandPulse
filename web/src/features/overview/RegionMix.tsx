@@ -22,7 +22,7 @@ export function RegionMix({ mix }: { mix: Overview["comparisons"][string]["mix"]
         rows: mix.map((m) => ({ r: m.store_region, c: m.prod_code_30, v: format(m.mix_index) })),
       }}
     >
-      <Heatmap rows={regions} cols={categories} value={value} color={(v) => divergingColor(v)} format={format} />
+      <Heatmap label="Regional category mix heatmap" rows={regions} cols={categories} value={value} color={(v) => divergingColor(v)} format={format} />
     </ChartCard>
   );
 }

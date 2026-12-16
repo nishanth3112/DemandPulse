@@ -53,7 +53,7 @@ export function SideBySide({ codes, cards, wapes, regions, windowLabel }: { code
           ))}
         </div>
       ) : (
-        <div className="overflow-x-auto">
+        <div role="region" aria-label="Side by side table" tabIndex={0} className="overflow-x-auto rounded-md">
           <table className="w-full text-sm">
             <caption className="sr-only">Side by side</caption>
             <thead className="text-left text-xs text-muted">

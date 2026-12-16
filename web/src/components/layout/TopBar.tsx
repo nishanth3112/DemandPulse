@@ -31,11 +31,11 @@ export function TopBar() {
           variant="outline"
           aria-label="Search pages, stores and actions"
           onClick={() => setOpen(true)}
-          className="size-11 px-0 md:h-9 md:w-56 md:justify-start md:gap-2 md:px-3"
+          className="size-11 px-0 md:size-9 lg:h-9 lg:w-56 lg:justify-start lg:gap-2 lg:px-3"
         >
           <Search className="size-4" aria-hidden />
-          <span className="hidden text-muted md:inline">Search</span>
-          <kbd className="ml-auto hidden rounded border border-line px-1.5 text-[10px] text-muted md:inline">{IS_MAC ? "⌘K" : "Ctrl K"}</kbd>
+          <span className="hidden text-muted lg:inline">Search</span>
+          <kbd className="ml-auto hidden rounded border border-line px-1.5 text-[10px] text-muted lg:inline">{IS_MAC ? "⌘K" : "Ctrl K"}</kbd>
         </Button>
         <Button
           variant="outline"

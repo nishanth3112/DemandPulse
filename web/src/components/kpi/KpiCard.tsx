@@ -22,6 +22,7 @@ export function KpiCard({
   const tone = delta?.value == null ? "" : delta.value >= 0 ? "text-up bg-up/12" : "text-down bg-down/12";
   return (
     <motion.div
+      data-slot="kpi-card"
       whileHover={{ y: -3 }}
       transition={{ type: "spring", stiffness: 400, damping: 30 }}
       className="card-surface group relative flex h-full flex-col justify-between gap-2 overflow-hidden p-4"

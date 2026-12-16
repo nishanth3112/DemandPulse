@@ -19,6 +19,7 @@ export function CohortRetention({ retention }: { retention: Customers["retention
       }}
     >
       <Heatmap
+        label="Cohort retention heatmap"
         rows={g.cohorts.map(String)}
         cols={g.periods.map(String)}
         value={(c, p) => g.value(Number(c), Number(p))}

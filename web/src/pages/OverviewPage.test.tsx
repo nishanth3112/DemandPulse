@@ -46,6 +46,5 @@ test("the measure parameter switches the weekly chart to baskets", () => {
 
 test("the trading pattern can be viewed as a table", () => {
   renderPage();
-  const region = screen.getByRole("region", { name: "When customers shop" });
-  expect(within(region).getByRole("switch", { name: "View as table" })).toBeInTheDocument();
+  expect(within(screen.getByRole("region", { name: "When customers shop" })).getByRole("switch", { name: "View as table" })).toBeInTheDocument();
 });

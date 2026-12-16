@@ -1,6 +1,7 @@
 import { cn } from "@/lib/utils";
 
 export function Heatmap({
+  label,
   rows,
   cols,
   value,
@@ -11,6 +12,7 @@ export function Heatmap({
   cellSize = 22,
   className,
 }: {
+  label: string;
   rows: string[];
   cols: string[];
   value: (row: string, col: string) => number | null;
@@ -22,7 +24,7 @@ export function Heatmap({
   className?: string;
 }) {
   return (
-    <div className={cn("overflow-x-auto", className)}>
+    <div role="region" aria-label={label} tabIndex={0} className={cn("overflow-x-auto rounded-md", className)}>
       <table className="border-separate" style={{ borderSpacing: 2 }}>
         <thead>
           <tr>

@@ -47,6 +47,7 @@ test("diverging colour is neutral at 100 and clamps beyond the span", () => {
 test("heatmap cells carry their value as an accessible label", () => {
   render(
     <Heatmap
+      label="Test heatmap"
       rows={["E01"]}
       cols={["G1", "G2"]}
       value={(_r, c) => (c === "G1" ? 104 : null)}

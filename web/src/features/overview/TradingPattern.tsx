@@ -23,6 +23,7 @@ export function TradingPattern({ trading, manifest }: { trading: Overview["tradi
       actions={<SelectFilter label="Store format" value={format} options={manifest.formats.map((f) => ({ value: f, label: f }))} onChange={(v) => v && setFormat(v)} />}
     >
       <Heatmap
+        label="When customers shop heatmap"
         rows={m.weekdays.map(String)}
         cols={m.hours.map(String)}
         value={value}

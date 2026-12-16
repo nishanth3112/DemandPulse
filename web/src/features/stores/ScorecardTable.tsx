@@ -73,7 +73,7 @@ export function ScorecardTable({
     );
   };
   return (
-    <div className="card-surface overflow-x-auto p-2">
+    <div role="region" aria-label="Store scorecard" tabIndex={0} className="card-surface overflow-x-auto rounded-md p-2">
       <div className="flex justify-end">{download}</div>
       <table className="w-full text-sm">
         <caption className="sr-only">Store scorecard</caption>
