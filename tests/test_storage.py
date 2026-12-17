@@ -1,4 +1,5 @@
 import io
+import zipfile
 
 import pytest
 from botocore.exceptions import ClientError
@@ -12,16 +13,26 @@ class FakeS3Client:
 
     def __init__(self) -> None:
         self.objects: dict[str, bytes] = {}
+        self.range_reads = 0
 
     def head_object(self, Bucket, Key):
         if Key not in self.objects:
             raise ClientError({"Error": {"Code": "404", "Message": "Not Found"}}, "HeadObject")
+        return {"ContentLength": len(self.objects[Key])}
 
     def put_object(self, Bucket, Key, Body):
         self.objects[Key] = Body
 
-    def get_object(self, Bucket, Key):
-        return {"Body": io.BytesIO(self.objects[Key])}
+    def get_object(self, Bucket, Key, Range=None):
+        data = self.objects[Key]
+        if Range is not None:
+            start, end = (int(part) for part in Range.removeprefix("bytes=").split("-"))
+            self.range_reads += 1
+            data = data[start : end + 1]
+        return {"Body": io.BytesIO(data)}
+
+    def upload_fileobj(self, Fileobj, Bucket, Key):
+        self.objects[Key] = Fileobj.read()
 
     def delete_objects(self, Bucket, Delete):
         for item in Delete["Objects"]:
@@ -109,3 +120,37 @@ def test_s3_delete_prefix_batches_large_deletions():
     assert s3.delete_prefix("p/") == 2500
     assert calls == [1000, 1000, 500]
     assert client.objects == {}
+
+
+def test_write_fileobj_streams_and_open_binary_seeks(store):
+    payload = bytes(range(256)) * 1000
+    store.write_fileobj("big/blob.bin", io.BytesIO(payload))
+
+    with store.open_binary("big/blob.bin") as handle:
+        assert handle.read(10) == payload[:10]
+        handle.seek(-5, io.SEEK_END)
+        assert handle.read() == payload[-5:]
+        handle.seek(1000)
+        assert handle.read(3) == payload[1000:1003]
+    assert store.list_keys("big/") == ["big/blob.bin"]
+
+
+def test_open_binary_reads_a_zip_member(store):
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as zf:
+        zf.writestr("a.csv", "x,y\n1,2\n")
+    store.write_bytes("z.zip", buffer.getvalue())
+
+    with store.open_binary("z.zip") as handle, zipfile.ZipFile(handle) as zf:
+        assert zf.read("a.csv") == b"x,y\n1,2\n"
+
+
+def test_s3_open_binary_reads_by_range_not_whole_object():
+    client = FakeS3Client()
+    store = S3Store("bucket", client)
+    store.write_bytes("k", b"0123456789")
+
+    with store.open_binary("k") as handle:
+        handle.seek(7)
+        assert handle.read(2) == b"78"
+    assert client.range_reads >= 1
