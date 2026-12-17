@@ -1,4 +1,5 @@
 import argparse
+import datetime as dt
 import json
 import logging
 import os
@@ -23,6 +24,9 @@ from demandpulse.forecasting.runner import (
     save_run,
     write_report,
 )
+from demandpulse.ingest.bronze import ingest_years
+from demandpulse.ingest.hub import rows_url
+from demandpulse.ingest.registry import DEFAULT_REGISTRY, load_registry, missing_current_year
 from demandpulse.logging_setup import FORMAT_ENV, LEVEL_ENV, LOG_FORMATS, configure_logging, timed
 from demandpulse.risk.runner import PRIMARY_MODEL, TOP_K, load_store_weeks, run_risk
 from demandpulse.storage import open_store
@@ -41,13 +45,17 @@ def _sizes(value: str) -> list[int]:
     return sizes
 
 
+def _years(value: str) -> set[int]:
+    return {int(part) for part in value.split(",") if part.strip()}
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="demandpulse")
     parser.add_argument(
         "--version", action="version", version=f"demandpulse {version('demandpulse')}"
     )
     parser.add_argument("--local-root", type=Path, help="write to this directory instead of S3")
-    parser.add_argument("--sources-file", type=Path, default=Path("config/sources.yaml"))
+    parser.add_argument("--sources-file", type=Path, default=DEFAULT_REGISTRY)
     parser.add_argument("--log-level", default=os.environ.get(LEVEL_ENV, "INFO"))
     parser.add_argument(
         "--log-format",
@@ -61,6 +69,15 @@ def build_parser() -> argparse.ArgumentParser:
         help="process a source the registry marks as defective",
     )
     commands = parser.add_subparsers(dest="command", required=True)
+
+    commands.add_parser("sources", help="list the Iowa Liquor Sales datasets by year")
+    ingest = commands.add_parser(
+        "ingest", help="copy each year's Iowa zip from the Hub into Bronze when Iowa changed it"
+    )
+    ingest.add_argument("--years", type=_years, help="comma-separated years (default: all)")
+    ingest.add_argument(
+        "--full-refresh", action="store_true", help="download even if Iowa reports no change"
+    )
 
     gold = commands.add_parser("gold", help="build or validate the Gold analytics marts")
     gold_commands = gold.add_subparsers(dest="gold_command", required=True)
@@ -187,6 +204,31 @@ def _print_outcomes(outcomes: list[CheckOutcome]) -> bool:
     passed = sum(o.passed for o in outcomes)
     print(f"{passed}/{len(outcomes)} checks passed")
     return passed == len(outcomes)
+
+
+def _run_lake(args: argparse.Namespace) -> int:
+    registry = load_registry(args.sources_file)
+    sources = registry.select(args.years)
+    blocked = [s for s in sources if s.known_issue]
+    if blocked and not args.allow_known_issue:
+        for source in blocked:
+            print(f"Refusing {source.year}: {source.known_issue}", file=sys.stderr)
+        return 2
+    store = open_store(_settings(args))
+    ok = True
+    if args.command in {"ingest", "run"}:
+        if message := missing_current_year(registry, dt.date.today()):
+            print(message, file=sys.stderr)
+            return 2
+        report = ingest_years(sources, store, full_refresh=args.full_refresh)
+        logger.info(
+            "bronze: %d downloaded, %d unchanged, %d failed",
+            len(report.downloaded),
+            len(report.unchanged),
+            len(report.failed),
+        )
+        ok &= report.ok
+    return 0 if ok else 1
 
 
 def _run_gold(args: argparse.Namespace) -> int:
@@ -343,6 +385,16 @@ def main(argv: Sequence[str] | None = None) -> int:
 
 
 def _dispatch(args: argparse.Namespace) -> int:
+    if args.command == "sources":
+        registry = load_registry(args.sources_file)
+        print(f"{registry.attribution} ({registry.license})")
+        for source in registry.years:
+            flag = f"  [KNOWN ISSUE] {source.known_issue}" if source.known_issue else ""
+            url = rows_url(source.dataset_id)
+            print(f"{source.year}  dataset {source.dataset_id}  {url}{flag}")
+        return 0
+    if args.command in {"ingest"}:
+        return _run_lake(args)
     if args.command == "gold":
         return _run_gold(args)
     if args.command == "forecast":
