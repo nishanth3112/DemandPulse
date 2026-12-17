@@ -15,6 +15,6 @@ test("facts are filled from the manifest and the forecast leaderboard", () => {
 
 test("facts still read cleanly before the forecasts load, and for real data", () => {
   const facts = Object.fromEntries(methodologyFacts({ ...manifestFixture, synthetic: false }, undefined).map((f) => [f.label, f.value]));
-  expect(facts.Data).toBe("The real dunnhumby data, on this machine only");
+  expect(facts.Data).toBe("dunnhumby's Let's Get Sort-of-Real dataset (synthetic retail transactions), shown as aggregates");
   expect(facts["Best forecast"]).toBe("n/a");
 });

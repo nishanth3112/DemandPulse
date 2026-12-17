@@ -42,15 +42,20 @@ docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD/data:/work" \
   demandpulse demo --out /work/demo-docker
 ```
 
-## Public demo
+## Live site
 
-Live: **https://demandpulse-rosy.vercel.app/** (synthetic demo data).
+Live: **https://demandpulse-rosy.vercel.app/**
 
-The site deploys to Vercel from `main` through `.github/workflows/deploy-web.yml`, built from the
-synthetic demo data only, and every pull request gets a preview link (not for fork pull requests).
-Previews ask for a Vercel login; the production address is public.
-Every page shows a "Demo data" badge. The real results stay off the public site because it
-is not confirmed that the dataset's terms allow publishing them; they are in [docs/](docs/).
+Production shows aggregates of the real dunnhumby export ("Let's Get Sort-of-Real", itself a
+synthetic retail dataset), credited on every page with a "dunnhumby data" badge and a source line.
+Pull request previews and CI use the synthetic demo data and show a "Demo data" badge. The real
+export lives only in the private S3 bucket; it is never committed. Publishing results from the
+dataset is not confirmed by dunnhumby; the site is a non-commercial portfolio project.
+
+The site deploys to Vercel through `.github/workflows/deploy-web.yml`: a push or manual run on
+`main` deploys production, and every pull request gets a preview link (not for fork pull requests).
+Previews ask for a Vercel login; the production address is public. Production uses the real
+export only when the repository variable `SITE_DATA` is `real`; otherwise it builds the demo data.
 
 Owner setup, once:
 
@@ -62,8 +67,30 @@ Owner setup, once:
 3. Add the repository secrets `VERCEL_TOKEN`, `VERCEL_ORG_ID` and `VERCEL_PROJECT_ID`. The two IDs
    are in `web/.vercel/project.json` after a local `vercel link` (`web/.vercel/` is gitignored).
 4. Add `web` to the required checks on `main`.
+5. For real data: an AWS IAM role the workflow assumes through GitHub OIDC, trusted only from `main`
+   and allowed to read only `web/` in the bucket. Add its ARN as the secret `AWS_WEB_ROLE_ARN` and
+   the bucket name as `DEMANDPULSE_S3_BUCKET`.
 
-The deploy workflow skips itself until the secrets exist.
+The deploy workflow skips itself until the Vercel secrets exist. If `SITE_DATA` is `real` and either
+AWS secret is missing, the deploy fails instead of falling back to demo data.
+
+Upload the real export (again after each pipeline rerun), then switch production to it:
+
+```bash
+uv run demandpulse web export --snapshot data/app --out data/web-real
+aws s3 sync data/web-real "s3://$DEMANDPULSE_S3_BUCKET/web/" --delete --profile demandpulse
+gh variable set SITE_DATA --body real
+```
+
+The next push to `main` deploys it, or run `gh workflow run "Deploy web" --ref main`. Roll back to
+demo data (stays in place across later merges):
+
+```bash
+gh variable set SITE_DATA --body demo && gh workflow run "Deploy web" --ref main
+```
+
+Older production deployments keep their own `*.vercel.app` addresses, behind a Vercel login. To take
+the real data down completely, also delete them in the Vercel dashboard (Deployments).
 
 ## Dataset
 
@@ -137,8 +164,9 @@ The site is static: it reads JSON built from a local snapshot (about 5 MB) and h
 credentials; it never reads the basket fact. Pages, design and limitations are in
 [docs/dashboard.md](docs/dashboard.md).
 
-Never commit or deploy a real-data export. `web/public/data/` is gitignored, and CI and the
-deploy build only the demo data.
+Never commit a real-data export: `web/public/data/` is gitignored, and CI and pull request previews
+use only the demo data. Production reads the real export from the private S3 bucket (see
+[Live site](#live-site)).
 
 For Tableau Public, `uv run demandpulse tableau export` writes tidy CSVs from that snapshot to
 `data/tableau/`; see [docs/tableau.md](docs/tableau.md) for the files and a build guide.

@@ -42,6 +42,16 @@ test("no demo badge for real data", () => {
   expect(screen.queryByText(/demo data/i)).not.toBeInTheDocument();
 });
 
+test("the dunnhumby credit shows once inside the main content for real data only", () => {
+  renderShell(false);
+  expect(within(screen.getByRole("main")).getAllByRole("link", { name: "dunnhumby, Let's Get Sort-of-Real" })).toHaveLength(1);
+});
+
+test("no dunnhumby credit for demo data", () => {
+  renderShell(true);
+  expect(screen.queryByRole("link", { name: "dunnhumby, Let's Get Sort-of-Real" })).not.toBeInTheDocument();
+});
+
 test("the theme toggle is labelled for screen readers", () => {
   renderShell(false);
   expect(screen.getAllByRole("button", { name: /switch to light theme/i }).length).toBeGreaterThan(0);
