@@ -5,6 +5,7 @@ on:
     branches: [main]
   push:
     branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -22,6 +23,7 @@ jobs:
     permissions:
       contents: read
       pull-requests: write
+      id-token: write # GitHub OIDC for the read-only AWS role (real data on production)
     steps:
       - name: Skip until the Vercel project and secrets exist
         id: gate
@@ -37,12 +39,35 @@ jobs:
             echo "ready=true" >> "$GITHUB_OUTPUT"
           fi
 
+      # Production is a push or manual run on main; pull requests and other refs get a preview.
+      # Real data only on production with the SITE_DATA variable set to "real"; demo otherwise.
+      - name: Choose the target and the data
+        if: steps.gate.outputs.ready == 'true'
+        id: mode
+        env:
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          SITE_DATA: ${{ vars.SITE_DATA }}
+          AWS_WEB_ROLE_ARN: ${{ secrets.AWS_WEB_ROLE_ARN }}
+          DEMANDPULSE_S3_BUCKET: ${{ secrets.DEMANDPULSE_S3_BUCKET }}
+        run: |
+          set -euo pipefail
+          if [ "$REF" = "refs/heads/main" ] && [ "$EVENT" != "pull_request" ]; then target=production; else target=preview; fi
+          if [ "$target" = "production" ] && [ "$SITE_DATA" = "real" ]; then mode=real; else mode=demo; fi
+          if [ "$mode" = "real" ] && { [ -z "$AWS_WEB_ROLE_ARN" ] || [ -z "$DEMANDPULSE_S3_BUCKET" ]; }; then
+            echo "::error::SITE_DATA is 'real' but AWS_WEB_ROLE_ARN or DEMANDPULSE_S3_BUCKET is not set. Set both secrets, or set SITE_DATA to demo."
+            exit 1
+          fi
+          echo "target=$target" >> "$GITHUB_OUTPUT"
+          echo "mode=$mode" >> "$GITHUB_OUTPUT"
+          echo "Deploying $target with $mode data."
+
       - uses: actions/checkout@v4
         if: steps.gate.outputs.ready == 'true'
 
-      # Third-party action in a job that holds the Vercel token: pinned to a commit, not a movable tag.
+      # Third-party actions in a job that holds the Vercel token: pinned to a commit, not a movable tag.
       - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
-        if: steps.gate.outputs.ready == 'true'
+        if: steps.gate.outputs.ready == 'true' && steps.mode.outputs.mode == 'demo'
         with:
           enable-cache: true
 
@@ -53,13 +78,54 @@ jobs:
           cache: npm
           cache-dependency-path: web/package-lock.json
 
-      - name: Build the demo data and export it (synthetic only)
-        if: steps.gate.outputs.ready == 'true'
+      - name: Build the demo data and export it
+        if: steps.gate.outputs.ready == 'true' && steps.mode.outputs.mode == 'demo'
         run: |
+          set -euo pipefail
           uv sync --locked
           uv run demandpulse demo --out "$RUNNER_TEMP/demo"
           uv run demandpulse web export --snapshot "$RUNNER_TEMP/demo/app" --out web/public/data
-          python3 -c "import json,sys; m=json.load(open('web/public/data/manifest.json')); sys.exit(0 if m['synthetic'] is True else 'refusing to deploy non-synthetic data')"
+
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        if: steps.gate.outputs.ready == 'true' && steps.mode.outputs.mode == 'real'
+        with:
+          role-to-assume: ${{ secrets.AWS_WEB_ROLE_ARN }}
+          aws-region: us-east-1
+          role-session-name: demandpulse-web-deploy
+
+      # The real export lives only in the private bucket; it is never committed, uploaded as an artifact or printed.
+      - name: Download the real export from S3
+        if: steps.gate.outputs.ready == 'true' && steps.mode.outputs.mode == 'real'
+        env:
+          BUCKET: ${{ secrets.DEMANDPULSE_S3_BUCKET }}
+        run: |
+          set -euo pipefail
+          aws s3 sync "s3://$BUCKET/web/" web/public/data/ --only-show-errors --no-progress
+
+      - name: Check the export matches the data mode
+        if: steps.gate.outputs.ready == 'true'
+        env:
+          MODE: ${{ steps.mode.outputs.mode }}
+        shell: python3 {0}
+        run: |
+          import json, os, sys
+          from pathlib import Path
+          mode, root = os.environ["MODE"], Path("web/public/data")
+          if not (root / "manifest.json").is_file():
+              sys.exit(f"No manifest.json in {root}; the {mode} export is missing.")
+          m = json.loads((root / "manifest.json").read_text())
+          if m.get("schema_version") != 1:
+              sys.exit("The export's schema_version is not 1.")
+          if m.get("synthetic") is not (mode == "demo"):
+              sys.exit(f"The export's synthetic flag does not match the {mode} data mode; refusing to deploy.")
+          files = m.get("files") or {}
+          missing = [name for name in files if not (root / name).is_file()]
+          if missing:
+              sys.exit(f"{len(missing)} file(s) listed in the manifest are missing from the export.")
+          stores = len(list((root / "stores").glob("*.json")))
+          if stores != m.get("store_files"):
+              sys.exit(f"{stores} store files found, the manifest lists {m.get('store_files')}; the export is incomplete.")
+          print(f"Export OK: {mode} data, {len(files)} page files, {stores} store files.")
 
       # npm ci runs without the Vercel token in the environment; `vercel build` below may still
       # reinstall dependencies itself, with the token present.
@@ -80,9 +146,10 @@ jobs:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
           VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
           VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+          TARGET: ${{ steps.mode.outputs.target }}
         run: |
           set -euo pipefail
-          if [ "${{ github.event_name }}" = "push" ]; then ENV=production; PROD=--prod; else ENV=preview; PROD=; fi
+          if [ "$TARGET" = "production" ]; then ENV=production; PROD=--prod; else ENV=preview; PROD=; fi
           vercel pull --yes --environment="$ENV"
           vercel build $PROD
           url=$(vercel deploy --prebuilt $PROD)

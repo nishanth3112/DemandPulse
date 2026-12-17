@@ -28,5 +28,5 @@ test("figures come from the data and the caveats are visible", () => {
   expect(screen.getByText("30 weeks, 2006-04-10 to 2006-10-30")).toBeInTheDocument();
   expect(screen.getByText("Ensemble: 17.8% WAPE (seasonal naive 21.7%)")).toBeInTheDocument();
   expect(screen.getByText("Customer views cover loyalty-card baskets only.")).toBeInTheDocument();
-  expect(screen.getByText("This build shows invented demo data; the real results stay off the public site.")).toBeInTheDocument();
+  expect(screen.getByText("This build shows invented demo data.")).toBeInTheDocument();
 });

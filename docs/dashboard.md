@@ -1,7 +1,9 @@
 # Executive dashboard
 
 A static site in `web/` over the Gold marts, the forecast comparison and the revenue-risk outputs.
-The demo (invented data) is hosted on Vercel at https://demandpulse-rosy.vercel.app/; the real data runs only on your machine.
+Production at https://demandpulse-rosy.vercel.app/ shows the real aggregates, read from a copy in the
+private S3 bucket and credited to dunnhumby on every page; pull request previews and CI use the demo
+(invented) data.
 
 ## Run it
 
@@ -22,8 +24,18 @@ cd web && npm run dev
 ```
 
 `DEMANDPULSE_APP_DATA` points the exports at a different snapshot folder (default `data/app`).
-Never commit or deploy a real-data export: `web/public/data/` is gitignored, and CI and the deploy
-workflow build only the demo data. The dataset's terms for publishing results are unconfirmed.
+Never commit a real-data export: `web/public/data/` is gitignored, and CI and pull request previews
+build only the demo data. The dataset's terms for publishing results are unconfirmed.
+
+Refresh the production copy after rebuilding the snapshot (the next deploy of `main` picks it up):
+
+```bash
+uv run demandpulse web export --snapshot data/app --out data/web-real
+aws s3 sync data/web-real "s3://$DEMANDPULSE_S3_BUCKET/web/" --delete --profile demandpulse
+gh workflow run "Deploy web" --ref main
+```
+
+The switch and the rollback are in the README under Live site.
 
 ## Pages
 
@@ -107,4 +119,5 @@ import `boto3`, `duckdb` or the storage, ingest and warehouse layers.
   closed for part of the window shows no split.
 - The snapshot is a point-in-time copy. Re-run `app export` and `web export` after rebuilding Gold or
   the risk outputs.
-- The hosted demo shows invented data, which says nothing about the real dataset.
+- Pull request previews show invented data, which says nothing about the real dataset; production
+  shows the real aggregates only while the `SITE_DATA` variable is `real`.

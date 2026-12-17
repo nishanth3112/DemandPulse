@@ -54,4 +54,4 @@ export const CAVEATS = [
   "Probabilities rank stores well but are not calibrated chances.",
 ];
 
-export const DEMO_CAVEAT = "This build shows invented demo data; the real results stay off the public site.";
+export const DEMO_CAVEAT = "This build shows invented demo data.";

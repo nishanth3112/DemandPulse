@@ -6,6 +6,7 @@ import { StoreDrawer } from "@/features/stores/StoreDrawer";
 import { PaletteProvider } from "@/lib/palette";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { CommandPalette } from "./CommandPalette";
+import { DataCredit } from "./DataCredit";
 import { Story } from "./Story";
 import { Sidebar } from "./Sidebar";
 import { TopBar } from "./TopBar";
@@ -27,6 +28,7 @@ export function AppShell() {
                   {outlet}
                 </PageTransition>
               </AnimatePresence>
+              <DataCredit />
             </main>
           </div>
         </div>

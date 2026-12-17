@@ -5,7 +5,7 @@ import { startStory } from "@/lib/story";
 import { NAV } from "@/lib/nav";
 import { usePalette } from "@/lib/palette";
 import { ComparisonPicker } from "./ComparisonPicker";
-import { DemoBadge } from "./DemoBadge";
+import { DataBadge } from "./DataBadge";
 import { MobileNav } from "./MobileNav";
 import { ThemeToggle } from "./ThemeToggle";
 
@@ -46,7 +46,7 @@ export function TopBar() {
           <PlayCircle className="size-4" aria-hidden />
           <span className="hidden md:inline">Guided story</span>
         </Button>
-        <DemoBadge className="xl:hidden" />
+        <DataBadge className="xl:hidden" />
         <ThemeToggle />
       </div>
     </header>

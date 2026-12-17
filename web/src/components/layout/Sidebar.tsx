@@ -4,7 +4,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { useWithWindow } from "@/lib/comparison";
 import { NAV } from "@/lib/nav";
 import { Brand } from "./Brand";
-import { DemoBadge } from "./DemoBadge";
+import { DataBadge } from "./DataBadge";
 
 /** Full sidebar from 1280 px; an icon rail with tooltips from 768 px. */
 export function Sidebar() {
@@ -45,7 +45,7 @@ export function Sidebar() {
         ))}
       </nav>
       <div className="mt-auto hidden px-1.5 xl:block">
-        <DemoBadge />
+        <DataBadge />
       </div>
     </aside>
   );

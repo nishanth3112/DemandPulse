@@ -10,7 +10,7 @@ export function methodologyFacts(m: Manifest, f: Forecasts | undefined) {
   const label = (id: string) => m.models.find((x) => x.id === id)?.label ?? id;
   const origins = main?.origins.length ?? 0;
   return [
-    { label: "Data", value: m.synthetic ? "Invented demo data shaped like the real dataset" : "The real dunnhumby data, on this machine only" },
+    { label: "Data", value: m.synthetic ? "Invented demo data shaped like the real dataset" : "dunnhumby's Let's Get Sort-of-Real dataset (synthetic retail transactions), shown as aggregates" },
     { label: "Weeks", value: `${m.weeks.count} weeks, ${m.weeks.first} to ${m.weeks.last}` },
     { label: "Stores", value: `${m.stores.length} stores in ${m.regions.length} regions and ${m.formats.length} formats` },
     { label: "Forecasting models", value: String(m.models.length) },

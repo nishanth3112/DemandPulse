@@ -33,7 +33,7 @@ Gold     DuckDB builds dimensions and marts from Silver, 24 validation checks (S
    v                                                         |
 snapshot export  (small marts + forecast + risk tables, about 5 MB, local)  <--+
    v
-web export  (JSON, demo or local real data)
+web export  (JSON: demo, local real, or the real copy in S3: web/ for production)
    v
 React site  (static, no credentials; reads only that JSON)
 ```
