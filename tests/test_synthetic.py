@@ -1,11 +1,11 @@
 import polars as pl
 import pytest
 
-from demandpulse.ingest.schema import TRANSACTION_SCHEMA
 from demandpulse.synthetic import (
     CLOSURE,
     LATE_OPENING,
     LEVEL_SHIFT,
+    TRANSACTION_SCHEMA,
     fiscal_week,
     write_synthetic_silver,
 )

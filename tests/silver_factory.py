@@ -12,7 +12,7 @@ from pathlib import Path
 import numpy as np
 import polars as pl
 
-from demandpulse.ingest.schema import TRANSACTION_SCHEMA
+from demandpulse.synthetic import TRANSACTION_SCHEMA
 
 WEEKS = [200607 + i for i in range(8)]
 FIRST_MONDAY = date(2006, 4, 10)

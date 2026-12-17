@@ -23,11 +23,7 @@ from demandpulse.forecasting.runner import (
     save_run,
     write_report,
 )
-from demandpulse.ingest.bronze import ingest_source
-from demandpulse.ingest.silver import build_silver
-from demandpulse.ingest.sources import DEFAULT_REGISTRY, get_source, load_sources
 from demandpulse.logging_setup import FORMAT_ENV, LEVEL_ENV, LOG_FORMATS, configure_logging, timed
-from demandpulse.quality import run_quality_checks
 from demandpulse.risk.runner import PRIMARY_MODEL, TOP_K, load_store_weeks, run_risk
 from demandpulse.storage import open_store
 from demandpulse.tableau import DEFAULT_TABLEAU_DIR, export_tableau
@@ -45,17 +41,13 @@ def _sizes(value: str) -> list[int]:
     return sizes
 
 
-def _weeks(value: str) -> set[int]:
-    return {int(part) for part in value.split(",") if part.strip()}
-
-
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="demandpulse")
     parser.add_argument(
         "--version", action="version", version=f"demandpulse {version('demandpulse')}"
     )
     parser.add_argument("--local-root", type=Path, help="write to this directory instead of S3")
-    parser.add_argument("--sources-file", type=Path, default=DEFAULT_REGISTRY)
+    parser.add_argument("--sources-file", type=Path, default=Path("config/sources.yaml"))
     parser.add_argument("--log-level", default=os.environ.get(LEVEL_ENV, "INFO"))
     parser.add_argument(
         "--log-format",
@@ -69,20 +61,6 @@ def build_parser() -> argparse.ArgumentParser:
         help="process a source the registry marks as defective",
     )
     commands = parser.add_subparsers(dest="command", required=True)
-
-    commands.add_parser("sources", help="list registered dunnhumby sources")
-    for name, help_text in {
-        "ingest": "stream a source zip into Bronze Parquet",
-        "silver": "build Silver from ingested Bronze weeks",
-        "quality": "run data-quality and reconciliation checks",
-        "run": "ingest, build Silver and run quality checks",
-    }.items():
-        sub = commands.add_parser(name, help=help_text)
-        sub.add_argument("source")
-        if name != "quality":
-            sub.add_argument("--weeks", type=_weeks, help="comma-separated shop_week values")
-        if name in {"ingest", "run"}:
-            sub.add_argument("--max-weeks", type=int, help="stop after this many new weeks")
 
     gold = commands.add_parser("gold", help="build or validate the Gold analytics marts")
     gold_commands = gold.add_subparsers(dest="gold_command", required=True)
@@ -365,12 +343,6 @@ def main(argv: Sequence[str] | None = None) -> int:
 
 
 def _dispatch(args: argparse.Namespace) -> int:
-    if args.command == "sources":
-        for source in load_sources(args.sources_file).values():
-            flag = "  [KNOWN ISSUE]" if source.known_issue else ""
-            print(f"{source.name:24} {source.kind:7} {source.url}{flag}")
-        return 0
-
     if args.command == "gold":
         return _run_gold(args)
     if args.command == "forecast":
@@ -388,37 +360,7 @@ def _dispatch(args: argparse.Namespace) -> int:
     if args.command == "benchmark":
         return _run_benchmark(args)
 
-    store = open_store(_settings(args))
-    source = get_source(args.source, args.sources_file)
-    if source.known_issue and not args.allow_known_issue:
-        print(f"Refusing {source.name}: {source.known_issue}", file=sys.stderr)
-        return 2
-    ok = True
-
-    if args.command in {"ingest", "run"}:
-        ingested = ingest_source(source, store, weeks=args.weeks, max_weeks=args.max_weeks)
-        logger.info(
-            "ingest: %d processed, %d skipped, %d failed",
-            len(ingested.processed),
-            len(ingested.skipped),
-            len(ingested.failed),
-        )
-        ok &= ingested.ok
-    if args.command in {"silver", "run"}:
-        built = build_silver(source.name, store, weeks=args.weeks)
-        logger.info(
-            "silver: %d processed, %d skipped, %d failed",
-            len(built.processed),
-            len(built.skipped),
-            len(built.failed),
-        )
-        ok &= built.ok
-    if args.command in {"quality", "run"}:
-        report = run_quality_checks(source.name, store)
-        print(report.to_markdown())
-        ok &= report.ok
-
-    return 0 if ok else 1
+    raise AssertionError(f"unhandled command {args.command}")
 
 
 if __name__ == "__main__":

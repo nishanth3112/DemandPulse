@@ -13,7 +13,7 @@ LEVEL_ENV = "DEMANDPULSE_LOG_LEVEL"
 FORMAT_ENV = "DEMANDPULSE_LOG_FORMAT"
 LOG_FORMATS = ("text", "json")
 # These log every credential lookup and HTTP connection at INFO, which buries pipeline messages.
-NOISY_LOGGERS = ("botocore", "boto3", "urllib3", "s3transfer", "fsspec", "asyncio")
+NOISY_LOGGERS = ("botocore", "boto3", "urllib3", "s3transfer", "asyncio")
 
 
 class JsonFormatter(logging.Formatter):
