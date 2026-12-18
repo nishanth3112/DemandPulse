@@ -1,6 +1,7 @@
 # Iowa liquor sales rebuild: design
 
-Status: approved in brainstorming on 2026-12-17, awaiting written-spec review.
+Status: approved in brainstorming on 2026-12-17. Updated 2026-12-18 with the Phase 1 decisions and
+the facts from running all seven years through the real Iowa Data Hub.
 
 ## 1. Goal
 
@@ -18,6 +19,7 @@ automatically every month, and the live site at https://demandpulse-rosy.vercel.
 | Refresh | A scheduled monthly GitHub Actions job pulls new data and republishes |
 | Models | Fast set only: seasonal naive, trailing mean, damped ETS, Holt-Winters, LightGBM global |
 | Pipeline shape | Keep the lake: Bronze (raw zips in S3), Silver (typed Parquet), Gold (DuckDB marts) |
+| Where it runs | In the cloud only: pipeline runs happen in GitHub Actions and read and write S3; no real data is downloaded, built or stored on a laptop. Local work is code and tests on small fixtures |
 | Delivery | Six ordered phases, each its own branch and PR |
 
 ## 2. The data (verified 2026-12-17)
@@ -33,12 +35,25 @@ automatically every month, and the live site at https://demandpulse-rosy.vercel.
   sales_liters, sales_gallons`.
 - What a row is: one item line on an order a licensed store placed with the state, which is the
   wholesaler. `state_bottle_retail` is the state's price to stores, a fixed markup over its cost
-  (1.50 to 1.57 in the sample), not the consumer shelf price. There are no shoppers, baskets or
+  (1.46 to 1.63 in 2026), not the consumer shelf price. There are no shoppers, baskets or
   loyalty data, and no consumer prices.
 - `invoice_id` repeats on every line of an invoice.
-- Still to verify in Phase 1 (not assumed): whether `invoice_id` + `item_no` is unique per row, how
-  returns appear, whether all CSV parts share one header, and the licence and attribution wording on
-  the Iowa Data Hub page.
+
+Verified in Phase 1 by running every year (2020–2026) through the pipeline on 2026-12-18:
+- Rows per year 2.24M–2.64M, 17,766,419 in all; each year's row count equals the Hub's `numRows`.
+  Sales to licensed stores $2.95B in all (2026 through November).
+- Every CSV part in a year shares the same 23-column header. Licence CC BY 4.0 (attribution required).
+  The Hub returns 403 to clients without a User-Agent.
+- `invoice_id` + `item_no` is not unique (2026 has 2,764 repeats), and some lines are fully identical
+  (7 in 2025, 22 in 2026). Lines are kept; the row key is `invoice_id` + `line_no`, the line's position
+  in the year's file.
+- Returns are negative bottles and dollars (none in 2020–2021, 1,083 to 3,678 a year since).
+- `state_bottle_cost` and `state_bottle_retail` are empty for all of 2020–2024 and about half of 2025.
+  The state price per bottle is then derived as sales ÷ bottles.
+- A few derived per-bottle prices are extreme (up to $37,483 in 2023); check them before price tiers.
+- 0.01–0.12% of rows lack a county; no store sits in two counties once missing counties are ignored.
+- `store_no` appears both plain and zero-padded (`2130`, `010884`); `sales_dollars` never has more than
+  two decimals.
 
 ## 3. Phases
 
@@ -62,10 +77,13 @@ is added to the registry when Iowa publishes it (checked at each run; a missing 
 year fails the run with a clear message).
 
 **Bronze.** Stream each year's zip from Iowa into an S3 multipart upload while hashing it; nothing is
-written to the local disk. Key: `bronze/iowa/{year}/iowa_liquor_sales_{year}.zip`, plus a manifest with
-dataset ID, byte count, SHA-256 and fetch time. Each run re-fetches the two newest years (December's orders are
-published in January, so the previous year can still change) and replaces them only if the hash
-changed; older years with a manifest are skipped. `--full-refresh` re-fetches every year.
+written to the local disk. Each download gets its own key, `bronze/iowa/{year}/fetched={UTC time}.zip`;
+it is checked (a readable zip, not fewer rows than before) and only then does the year's manifest
+(dataset ID, Iowa's row count and coverage end date, byte count, SHA-256, fetch time, zip key) switch to
+it, so a bad download never replaces a good one. A year is downloaded when it has no manifest, when
+Iowa's row count or coverage end date differs from the manifest, or on `--full-refresh`. This catches a
+revision to any year and skips unchanged years without downloading them; Iowa's `lastUpdated` moves
+every month for every year, so it is not used. Truncated and failed downloads are retried.
 
 **Silver.** Read the CSV members from the Bronze object with the existing range-reading zip code (S3
 supports Range). Write Parquet to `silver/iowa/year=YYYY/month=MM/`. Columns:
@@ -75,6 +93,7 @@ supports Range). Write Parquet to `silver/iowa/year=YYYY/month=MM/`. Columns:
 | `ordered_on` | date | `ordered_on` |
 | `week_start` | date | Monday of the ISO week of `ordered_on` |
 | `invoice_id`, `item_no` | string | as named |
+| `line_no` | int | position in the year's file, 1-based across all parts |
 | `store_no` | int | `store_no` |
 | `store_name`, `city`, `zip` | string | `store_name`, `store_city`, `store_zip_code` |
 | `county_fips` | string (5 digits) | `county_fips_code` |
@@ -84,23 +103,29 @@ supports Range). Write Parquet to `silver/iowa/year=YYYY/month=MM/`. Columns:
 | `item_desc` | string | `im_desc` |
 | `pack` | int | `pack` |
 | `bottle_ml` | int | `bottle_volume_ml` |
-| `state_cost`, `state_price` | float | `state_bottle_cost`, `state_bottle_retail` |
+| `state_cost` | float, nullable | `state_bottle_cost` |
+| `state_price` | float | `state_bottle_retail`, or `sales_dollars / sales_bottles` when retail is empty |
 | `bottles` | int (signed) | `sales_bottles` |
-| `sales_usd` | float | `sales_dollars` |
+| `sales_usd` | decimal(14,2) | `sales_dollars` (exact cents; cast to float where models need it) |
 | `liters` | float | `sales_liters` |
 | `price_per_liter` | float | `state_price / (bottle_ml / 1000)` |
 
 Names are trimmed and upper-cased consistently. Dimensions keep the latest name per code.
 
 **Quality checks** (any failure stops the run and the monthly publish):
-- every `ordered_on` falls inside the file's year; no duplicate row keys;
-- required fields are non-null above stated thresholds; every store maps to one county;
-- Silver yearly totals (rows, bottles, dollars) equal the source CSV totals;
-- the current year's row count and dollar total never fall below the previous run's (truncation guard);
+- Silver's row count equals Iowa's `numRows` recorded at download, and Silver was built from the
+  current Bronze zip;
+- every `ordered_on` falls inside the file's year; required fields are present; prices are finite;
+  at most 1% of rows lack a county or a category;
+- the year's row count and dollar total never fall below the previous build's (truncation guard);
+- warnings only, reported and kept: fully identical lines, a store listed under two counties, returns;
 - the existing `--allow-known-issue` flag accepts a documented, registry-listed defect.
 
-**Scale.** About 15–20 million rows for 2020–2026. Polars streaming keeps memory within a 16 GB laptop
-and the 7 GB GitHub runner.
+A Silver rebuild deletes the year's manifest first and writes it last, so readers (Gold) take a year's
+files from its manifest, never from a directory listing.
+
+**Scale.** 17.8 million rows for 2020–2026. Each year is processed on its own; measured peak memory is
+1.5–2.4 GB per year, within the 7 GB GitHub runner where all real runs happen.
 
 ## 5. Phase 2: Gold marts
 
@@ -203,11 +228,14 @@ replaces the dunnhumby export in S3; old Vercel deployments holding dunnhumby da
 
 - Workflow `refresh-data.yml`: on the 10th of each month at 14:00 UTC, and on manual dispatch (input:
   full refresh).
-- Steps: ingest the two newest years and any missing year; Silver and quality; Gold and checks; forecasts
-  (production plus the capped backtest); risk; web export; export guard (schema 2, `synthetic: false`,
-  every file present, store-file count); promote; start "Deploy web".
-- No new data: if neither of the two newest years changed hash since the last run, the job ends successfully
-  with "no new data" and publishes nothing.
+- Steps: ingest (every year whose row count or coverage date changed, and any missing year); Silver and
+  quality; Gold and checks; forecasts (production plus the capped backtest); risk; web export; export
+  guard (schema 2, `synthetic: false`, every file present, store-file count); promote; start "Deploy web".
+- No new data: if ingest downloaded no year, the job ends successfully with "no new data" and publishes
+  nothing.
+- Brought forward (decided 2026-12-18, since no real data is processed locally): a manually started
+  ingest workflow with the same OIDC role runs Bronze, Silver and quality in GitHub Actions from the end
+  of Phase 1, and later phases add their steps to it until it becomes `refresh-data.yml`.
 - All or nothing: outputs go to `runs/{run_id}/` first; only after every check passes is the export
   copied to `web/` and the deploy started. On any failure nothing is promoted, the site keeps its last
   good version, and GitHub emails the owner.
