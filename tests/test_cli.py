@@ -165,3 +165,22 @@ def test_ingest_refuses_a_known_issue_year_unless_overridden(tmp_path, capsys):
     args = ["--sources-file", str(registry), "--local-root", str(tmp_path / "lake")]
     assert cli.main([*args, "ingest", "--years", "2026"]) == 2
     assert "truncated file" in capsys.readouterr().err
+
+
+def test_silver_builds_after_ingest(iowa_cli):
+    run, lake, _ = iowa_cli
+    assert run("ingest", "--years", "2026") == 0
+    assert run("silver", "--years", "2026") == 0
+    assert (lake / "silver/iowa/_manifests/2026.json").exists()
+    assert run("silver", "--years", "2026", "--force") == 0
+
+
+def test_run_ingests_builds_and_checks_quality(iowa_cli, capsys):
+    run, lake, _ = iowa_cli
+    assert run("run", "--years", "2026") == 0
+    assert "# Iowa Liquor Sales data quality" in capsys.readouterr().out
+
+
+def test_quality_fails_on_an_empty_lake(iowa_cli):
+    run, _, _ = iowa_cli
+    assert run("quality", "--years", "2026") == 1

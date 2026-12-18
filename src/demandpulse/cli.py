@@ -27,7 +27,9 @@ from demandpulse.forecasting.runner import (
 from demandpulse.ingest.bronze import ingest_years
 from demandpulse.ingest.hub import rows_url
 from demandpulse.ingest.registry import DEFAULT_REGISTRY, load_registry, missing_current_year
+from demandpulse.ingest.silver import build_silver_years
 from demandpulse.logging_setup import FORMAT_ENV, LEVEL_ENV, LOG_FORMATS, configure_logging, timed
+from demandpulse.quality import run_quality
 from demandpulse.risk.runner import PRIMARY_MODEL, TOP_K, load_store_weeks, run_risk
 from demandpulse.storage import open_store
 from demandpulse.tableau import DEFAULT_TABLEAU_DIR, export_tableau
@@ -76,6 +78,17 @@ def build_parser() -> argparse.ArgumentParser:
     )
     ingest.add_argument("--years", type=_years, help="comma-separated years (default: all)")
     ingest.add_argument(
+        "--full-refresh", action="store_true", help="download even if Iowa reports no change"
+    )
+
+    silver = commands.add_parser("silver", help="build Silver Parquet from each year's Bronze zip")
+    silver.add_argument("--years", type=_years, help="comma-separated years (default: all)")
+    silver.add_argument("--force", action="store_true", help="rebuild even if Bronze is unchanged")
+    quality = commands.add_parser("quality", help="check each Silver year against Iowa's row count")
+    quality.add_argument("--years", type=_years, help="comma-separated years (default: all)")
+    run = commands.add_parser("run", help="ingest, build Silver and check quality")
+    run.add_argument("--years", type=_years, help="comma-separated years (default: all)")
+    run.add_argument(
         "--full-refresh", action="store_true", help="download even if Iowa reports no change"
     )
 
@@ -228,6 +241,21 @@ def _run_lake(args: argparse.Namespace) -> int:
             len(report.failed),
         )
         ok &= report.ok
+    if args.command in {"silver", "run"}:
+        built = build_silver_years(
+            [s.year for s in sources], store, force=getattr(args, "force", False)
+        )
+        logger.info(
+            "silver: %d built, %d unchanged, %d failed",
+            len(built.built),
+            len(built.unchanged),
+            len(built.failed),
+        )
+        ok &= built.ok
+    if args.command in {"quality", "run"}:
+        quality = run_quality([s.year for s in sources], store)
+        print(quality.to_markdown())
+        ok &= quality.ok
     return 0 if ok else 1
 
 
@@ -393,7 +421,7 @@ def _dispatch(args: argparse.Namespace) -> int:
             url = rows_url(source.dataset_id)
             print(f"{source.year}  dataset {source.dataset_id}  {url}{flag}")
         return 0
-    if args.command in {"ingest"}:
+    if args.command in {"ingest", "silver", "quality", "run"}:
         return _run_lake(args)
     if args.command == "gold":
         return _run_gold(args)
