@@ -1,3 +1,4 @@
+import http.client
 import io
 import json
 import zipfile
@@ -120,3 +121,49 @@ def test_a_key_error_is_a_bug_and_stops_the_run(store):
 
     with pytest.raises(KeyError):
         ingest_years([Y2026], store, opener=opener, sleep=lambda s: None)
+
+
+class _TruncatedOnce:
+    """Opener whose first download dies mid-stream, as a chunked body cut off by the server."""
+
+    def __init__(self, fake):
+        self.fake, self.failures = fake, 0
+
+    def __call__(self, url):
+        response = self.fake(url)
+        if not url.endswith("rows.csv") or self.failures >= self.limit:
+            return response
+        self.failures += 1
+
+        def cut(size=-1):
+            raise http.client.IncompleteRead(b"")
+
+        response.read = cut
+        return response
+
+
+def test_a_truncated_download_is_retried_into_a_valid_bronze_zip(store):
+    fake = FakeHub()
+    fake.publish(standard_year())
+    opener = _TruncatedOnce(fake)
+    opener.limit = 1
+
+    manifest = ingest_year(Y2026, store, opener=opener, now=NOW, sleep=lambda s: None)
+
+    assert opener.failures == 1
+    assert len(fake.downloads()) == 2
+    assert manifest == read_bronze_manifest(store, 2026)
+
+
+def test_a_year_that_keeps_truncating_is_reported_and_the_next_year_still_runs(store):
+    fake = FakeHub()
+    fake.publish(standard_year())
+    y2025 = YearSource(year=2025, dataset_id=1262)
+    fake.publish(standard_year(), year=2025, dataset_id=1262)
+    opener = _TruncatedOnce(fake)
+    opener.limit = hub.MAX_ATTEMPTS
+
+    report = ingest_years([y2025, Y2026], store, opener=opener, sleep=lambda s: None)
+
+    assert "IncompleteRead" in report.failed[2025]
+    assert report.downloaded == [2026]

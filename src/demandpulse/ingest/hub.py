@@ -4,6 +4,7 @@ The Hub serves each year as one zip of CSV parts. It sends no length or ETag and
 so a file is only ever read whole, as a stream.
 """
 
+import http.client
 import json
 import logging
 import urllib.request
@@ -21,7 +22,8 @@ USER_AGENT = "demandpulse/0.1"
 TIMEOUT_SECONDS = 300
 MAX_ATTEMPTS = 3
 RETRY_BASE_DELAY_SECONDS = 2.0
-RETRYABLE = (OSError, TimeoutError)
+# IncompleteRead (a chunked body cut off mid-stream) is an HTTPException, not an OSError.
+RETRYABLE = (OSError, http.client.HTTPException)
 
 Opener = Callable[[str], BinaryIO]
 

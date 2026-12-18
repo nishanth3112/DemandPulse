@@ -18,6 +18,13 @@ from demandpulse.storage import Store
 MAX_MISSING_SHARE = 0.01
 REQUIRED = ("ordered_on", "invoice_id", "item_no", "store_no", "bottles", "sales_usd", "liters",
             "bottle_ml")  # fmt: skip
+REFRESH_HINT = (
+    "; if Iowa changed the file, re-run: demandpulse ingest --full-refresh --years {year}"
+)
+SHRUNK_HINT = (
+    "; if Iowa corrected the year downwards, rebuild with: demandpulse silver --force "
+    "--years {year}"
+)
 
 
 class CheckResult(BaseModel):
@@ -71,11 +78,13 @@ def check_year(store: Store, year: int) -> YearQuality:
 
     frame = read_silver_year(store, year)
     rows = frame.height
+    count_ok = rows == silver.rows == bronze.num_rows
     checks = [
         CheckResult(
             name="row_count_matches_iowa",
-            status="pass" if rows == silver.rows == bronze.num_rows else "fail",
-            detail=f"Silver {rows:,}, manifest {silver.rows:,}, Iowa {bronze.num_rows:,}",
+            status="pass" if count_ok else "fail",
+            detail=f"Silver {rows:,}, manifest {silver.rows:,}, Iowa {bronze.num_rows:,}"
+            + ("" if count_ok else REFRESH_HINT.format(year=year)),
         ),
         CheckResult(
             name="silver_matches_bronze",
@@ -99,6 +108,19 @@ def check_year(store: Store, year: int) -> YearQuality:
             name="required_fields",
             status="fail" if nulls else "pass",
             detail=", ".join(f"{c}: {n:,}" for c, n in nulls.items()) or "none missing",
+        )
+    )
+    # NaN is not null, so count it explicitly (0 bottles makes sales / bottles NaN or inf).
+    bad_prices = frame.filter(
+        ~(pl.col("state_price").is_finite() & pl.col("price_per_liter").is_finite())
+        | pl.col("state_price").is_null()
+        | pl.col("price_per_liter").is_null()
+    ).height
+    checks.append(
+        CheckResult(
+            name="prices_finite",
+            status="fail" if bad_prices else "pass",
+            detail=f"{bad_prices:,} rows with a missing or non-finite price",
         )
     )
     checks.append(_share_check("county_present", frame["county_fips"].null_count(), rows))
@@ -138,8 +160,14 @@ def check_year(store: Store, year: int) -> YearQuality:
         CheckResult(
             name="not_shrunk",
             status="fail" if shrunk else "pass",
-            detail=f"previous build {silver.previous_rows or 0:,} rows, "
-            f"${silver.previous_sales_usd or 0:,}; now {silver.rows:,} rows, ${silver.sales_usd:,}",
+            detail=(
+                "first build; "
+                if silver.previous_rows is None
+                else f"previous build {silver.previous_rows:,} rows, "
+                f"${silver.previous_sales_usd or 0:,}; "
+            )
+            + f"now {silver.rows:,} rows, ${silver.sales_usd:,}"
+            + (SHRUNK_HINT.format(year=year) if shrunk else ""),
         )
     )
     return YearQuality(year=year, rows=rows, checks=checks)

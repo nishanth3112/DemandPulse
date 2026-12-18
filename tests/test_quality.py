@@ -24,11 +24,17 @@ def status(result, name):
     return next(c for c in result.checks if c.name == name).status
 
 
+def detail(result, name):
+    return next(c for c in result.checks if c.name == name).detail
+
+
 def test_a_clean_year_passes_with_returns_noted(tmp_path):
     result = check_year(build(tmp_path, standard_year()), 2026)
     assert result.ok
     assert result.rows == 4
     assert status(result, "row_count_matches_iowa") == "pass"
+    assert status(result, "prices_finite") == "pass"
+    assert detail(result, "not_shrunk").startswith("first build; now 4 rows")
     returns = next(c for c in result.checks if c.name == "returns")
     assert returns.status == "pass"
     assert "1 return line" in returns.detail
@@ -37,6 +43,9 @@ def test_a_clean_year_passes_with_returns_noted(tmp_path):
 def test_rows_differing_from_iowa_fail(tmp_path):
     result = check_year(build(tmp_path, standard_year(), num_rows=5), 2026)
     assert status(result, "row_count_matches_iowa") == "fail"
+    assert "demandpulse ingest --full-refresh --years 2026" in detail(
+        result, "row_count_matches_iowa"
+    )
     assert not result.ok
 
 
@@ -65,7 +74,17 @@ def test_a_smaller_rebuild_than_last_time_fails(tmp_path):
     fake.publish(standard_year()[:1])
     ingest_year(Y2026, store, opener=fake, full_refresh=True, now=NOW.replace(day=11))
     build_silver_year(2026, store)
-    assert status(check_year(store, 2026), "not_shrunk") == "fail"
+    result = check_year(store, 2026)
+    assert status(result, "not_shrunk") == "fail"
+    assert "demandpulse silver --force --years 2026" in detail(result, "not_shrunk")
+
+
+def test_a_line_without_a_finite_price_fails(tmp_path):
+    # no retail price and zero bottles: the sales / bottles fallback is 0 / 0 = NaN
+    parts = [[line(), line(invoice="INV-2", bottles=0, dollars="0", price="")]]
+    result = check_year(build(tmp_path, parts), 2026)
+    assert status(result, "prices_finite") == "fail"
+    assert detail(result, "prices_finite").startswith("1 rows with a missing or non-finite price")
 
 
 def test_an_unbuilt_year_fails_instead_of_passing_vacuously(tmp_path):

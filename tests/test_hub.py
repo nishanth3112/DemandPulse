@@ -1,3 +1,4 @@
+import http.client
 from datetime import date
 
 import pytest
@@ -45,3 +46,16 @@ def test_with_retries_retries_then_gives_up():
         hub.with_retries(flaky, "x", sleeps.append)
     assert len(attempts) == hub.MAX_ATTEMPTS
     assert sleeps == [2.0, 4.0]
+
+
+def test_with_retries_retries_a_truncated_download():
+    calls, sleeps = [], []
+
+    def truncated_once():
+        calls.append(1)
+        if len(calls) == 1:
+            raise http.client.IncompleteRead(b"")
+        return "ok"
+
+    assert hub.with_retries(truncated_once, "x", sleeps.append) == "ok"
+    assert sleeps == [2.0]
