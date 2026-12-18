@@ -103,14 +103,16 @@ Data is never committed. The pipeline streams the public zips over HTTP and writ
 ## Data pipeline
 
 ```bash
-uv run demandpulse sources
-uv run demandpulse run sample-5k-customers      # ingest -> Silver -> quality report
-uv run demandpulse --local-root /tmp/lake run sample-5k-customers   # no AWS needed
+uv run demandpulse sources                                   # the yearly Iowa datasets
+uv run demandpulse run --years 2026                          # Bronze -> Silver -> quality report
+uv run demandpulse --local-root /tmp/lake run --years 2026   # no AWS needed
+uv run demandpulse run --full-refresh                        # re-download every year
 ```
 
-Zips are streamed over HTTP and converted to Bronze and Silver Parquet one week at a time, with
-resumable manifests and a reconciliation report. Details, verified data findings and results
-are in [docs/data-pipeline.md](docs/data-pipeline.md).
+Each year of Iowa Liquor Sales is one zip on the Iowa Data Hub. Bronze streams it unchanged into
+storage when Iowa's row count or coverage date changed; Silver writes typed Parquet by month; the
+quality report checks each year against Iowa's own row count. The rest of this README still
+describes the dunnhumby build, which Phases 2–6 replace.
 
 ## Analytics warehouse (Gold)
 
