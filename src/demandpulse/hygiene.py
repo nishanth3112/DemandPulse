@@ -26,6 +26,8 @@ FORBIDDEN_SUFFIXES = {
 FORBIDDEN_DIRS = {"lightning_logs", "mlruns"}
 # The web export is generated and may hold real snapshot figures; CI rebuilds it from demo data.
 WEB_DATA_DIR = ("web", "public", "data")
+# Local datasets, snapshots and exports (real data included) live under data/ and are never tracked.
+DATA_DIR = "data"
 SECRET_PATTERNS = {
     "AWS access key id": re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b"),
     "AWS secret access key assignment": re.compile(
@@ -51,6 +53,8 @@ def check_file(path: Path, root: Path) -> list[str]:
         problems.append(f"{rel}: inside a run-output folder")
     if rel.parts[: len(WEB_DATA_DIR)] == WEB_DATA_DIR:
         problems.append(f"{rel}: generated web data export")
+    if rel.parts[0] == DATA_DIR:
+        problems.append(f"{rel}: inside the local data folder")
     size = path.stat().st_size
     if size > MAX_FILE_BYTES:
         problems.append(f"{rel}: {size} bytes exceeds {MAX_FILE_BYTES}")
