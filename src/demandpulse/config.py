@@ -8,12 +8,14 @@ from pydantic import BaseModel, ConfigDict, model_validator
 class Settings(BaseModel):
     """Runtime settings read from environment variables.
 
-    Credentials are never stored here; boto3 resolves them from the named AWS profile.
+    Credentials are never stored here; boto3 resolves them from AWS_PROFILE or its default chain.
     """
 
     model_config = ConfigDict(frozen=True)
 
-    aws_profile: str = "demandpulse"
+    # None lets boto3 use its default chain: AWS_PROFILE if set, else environment credentials
+    # (GitHub Actions gets those from OIDC; no profile exists on a runner).
+    aws_profile: str | None = None
     aws_region: str = "us-east-1"
     s3_bucket: str | None = None
     local_data_root: Path | None = None

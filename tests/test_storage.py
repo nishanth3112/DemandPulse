@@ -4,6 +4,7 @@ import zipfile
 import pytest
 from botocore.exceptions import ClientError
 
+from demandpulse import storage
 from demandpulse.config import Settings
 from demandpulse.storage import LocalStore, S3Store, open_store
 
@@ -154,3 +155,20 @@ def test_s3_open_binary_reads_by_range_not_whole_object():
         handle.seek(7)
         assert handle.read(2) == b"78"
     assert client.range_reads >= 1
+
+
+def test_open_store_without_a_profile_uses_the_default_credential_chain(monkeypatch):
+    calls = []
+
+    class FakeSession:
+        def __init__(self, **kwargs):
+            calls.append(kwargs)
+
+        def client(self, name):
+            return object()
+
+    monkeypatch.setattr(storage.boto3, "Session", FakeSession)
+    store = open_store(Settings.from_env({"DEMANDPULSE_S3_BUCKET": "bucket"}))
+
+    assert isinstance(store, S3Store)
+    assert calls == [{"profile_name": None, "region_name": "us-east-1"}]
