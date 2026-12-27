@@ -62,3 +62,9 @@ def test_flags_tracked_web_data_exports(tmp_path):
     repo = make_repo(tmp_path, files)
     problems = check_repo(repo)
     assert problems == ["web/public/data/manifest.json: generated web data export"]
+
+
+def test_flags_tracked_files_under_data(tmp_path):
+    files = {"data/web-real/manifest.json": b"{}", "docs/data.md": b"# notes"}
+    repo = make_repo(tmp_path, files)
+    assert check_repo(repo) == ["data/web-real/manifest.json: inside the local data folder"]

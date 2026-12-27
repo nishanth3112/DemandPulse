@@ -12,11 +12,8 @@ htmlcov/
 .env.*
 !.env.example
 
-# Large datasets and generated outputs
-data/raw/
-data/bronze/
-data/silver/
-data/gold/
+# Large datasets and generated outputs (top-level data/ only; web/src/lib/data/ is source code)
+/data/
 *.parquet
 *.duckdb
 *.duckdb.wal
@@ -28,10 +25,6 @@ lightning_logs/
 # System and IDE
 .DS_Store
 .vscode/
-data/work/
-data/app/
-data/tableau/
-data/demo/
 web/public/data/
 
 # Tableau workbooks embed the data
