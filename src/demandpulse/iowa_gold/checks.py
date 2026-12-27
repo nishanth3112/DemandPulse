@@ -1,5 +1,7 @@
 """Checks on a fresh Iowa Gold build, run in DuckDB before anything is published."""
 
+from decimal import Decimal
+
 import duckdb
 
 from demandpulse.quality import CheckResult
@@ -9,6 +11,8 @@ from demandpulse.quality import CheckResult
 EXTREME_PRICE_750 = 1000
 # Float sums of liters over millions of lines differ in the last digits with summation order.
 LITER_TOLERANCE = 1e-6
+# The bridge parts are floats; their sum must match the total change to the cent.
+BRIDGE_TOLERANCE = 0.01
 
 
 def _row(con: duckdb.DuckDBPyConnection, sql: str) -> tuple:
@@ -26,8 +30,10 @@ def _status(ok: bool) -> str:
     return "pass" if ok else "fail"
 
 
-def run_gold_checks(con: duckdb.DuckDBPyConnection) -> list[CheckResult]:
-    sales, silver_sales, liters, silver_liters = _row(
+def run_gold_checks(
+    con: duckdb.DuckDBPyConnection, silver_sales: dict[int, Decimal]
+) -> list[CheckResult]:
+    sales, weekly_sales, liters, silver_liters = _row(
         con,
         "SELECT (SELECT sum(sales_usd) FROM store_week), (SELECT sum(sales_usd) FROM weekly_lines),"
         " (SELECT sum(liters) FROM store_week), (SELECT sum(liters) FROM weekly_lines)",
@@ -35,8 +41,8 @@ def run_gold_checks(con: duckdb.DuckDBPyConnection) -> list[CheckResult]:
     checks = [
         CheckResult(
             name="store_week_matches_silver",
-            status=_status(sales == silver_sales and _same(liters, silver_liters)),
-            detail=f"store_week ${sales:,.2f}, Silver full weeks ${silver_sales:,.2f}",
+            status=_status(sales == weekly_sales and _same(liters, silver_liters)),
+            detail=f"store_week ${sales:,.2f}, Silver full weeks ${weekly_sales:,.2f}",
         )
     ]
     (gaps,) = _row(
@@ -102,6 +108,55 @@ def run_gold_checks(con: duckdb.DuckDBPyConnection) -> list[CheckResult]:
             status="warn" if extreme else "pass",
             detail=f"{extreme:,} lines above ${EXTREME_PRICE_750:,} per 750 ml"
             + (f"; highest ${highest:,.2f}" if extreme else ""),
+        )
+    )
+    comparisons, gap = _row(
+        con,
+        "SELECT count(*), coalesce(max(abs(volume_effect + price_effect + mix_effect"
+        " - total_change)), 0) FROM revenue_bridge",
+    )
+    checks.append(
+        CheckResult(
+            name="bridge_parts_sum_to_change",
+            status=_status(gap < BRIDGE_TOLERANCE),
+            detail=f"{comparisons} comparisons; largest gap ${gap:.4f}",
+        )
+    )
+    years = con.execute(
+        "SELECT year(current_end), current_sales, previous_sales FROM revenue_bridge"
+        " WHERE kind = 'calendar' ORDER BY 1"
+    ).fetchall()
+    wrong = [y for y, now, before in years
+             if now != silver_sales.get(y) or before != silver_sales.get(y - 1)]  # fmt: skip
+    checks.append(
+        CheckResult(
+            name="calendar_years_match_silver",
+            status=_status(not wrong),
+            detail=(
+                f"different from Silver for {wrong}"
+                if wrong
+                else f"{len(years)} calendar years equal Silver's yearly sales"
+            )
+            if years
+            else "no pair of complete calendar years",
+        )
+    )
+    differ = [
+        r[0]
+        for r in con.execute(
+            "SELECT b.comparison FROM revenue_bridge b JOIN (SELECT comparison,"
+            " sum(current_sales) AS c, sum(previous_sales) AS p FROM store_scorecard"
+            " GROUP BY comparison) s USING (comparison)"
+            " WHERE s.c <> b.current_sales OR s.p <> b.previous_sales ORDER BY 1"
+        ).fetchall()
+    ]
+    checks.append(
+        CheckResult(
+            name="scorecard_matches_bridge",
+            status=_status(not differ),
+            detail=f"scorecard sales differ from the bridge for {differ}"
+            if differ
+            else "scorecard and bridge sales agree for every comparison",
         )
     )
     return checks

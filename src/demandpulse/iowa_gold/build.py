@@ -37,14 +37,16 @@ from demandpulse.storage import Store
 logger = logging.getLogger(__name__)
 
 SQL_DIR = Path(__file__).parent / "sql"
-SQL_FILES = ("10_dimensions.sql", "20_weekly_marts.sql")
+SQL_FILES = ("10_dimensions.sql", "20_weekly_marts.sql", "30_comparisons.sql")
+# Weeks, windows and population are computed in Python, so they belong to the fingerprint too.
+PYTHON_FILES = (Path(__file__).parent / "calendar.py", Path(__file__).parent / "reference.py")
 GOLD_PREFIX = "gold/iowa"
 GOLD_MANIFEST_KEY = f"{GOLD_PREFIX}/_manifest.json"
 BRONZE_MANIFESTS = "bronze/iowa/_manifests/"
 TABLES = (
     "dim_week", "dim_window", "county_population", "dim_category", "dim_vendor", "dim_item",
     "dim_county", "dim_store", "store_week", "store_category_week", "county_week", "vendor_week",
-    "item_month", "price_tier_week",
+    "item_month", "price_tier_week", "store_scorecard", "revenue_bridge",
 )  # fmt: skip
 # The 7 GB GitHub runner holds DuckDB and Python together; DuckDB spills to disk past this.
 MEMORY_LIMIT = "4GB"
@@ -69,12 +71,28 @@ class GoldManifest(BaseModel):
     checks: list[CheckResult]
 
 
+def _money(value: float | Decimal) -> str:
+    rounded = round(value)
+    return f"-${-rounded:,}" if rounded < 0 else f"${rounded:,}"
+
+
+class BridgeRow(BaseModel):
+    comparison: str
+    current_sales: Decimal
+    previous_sales: Decimal
+    total_change: float
+    volume_effect: float
+    price_effect: float
+    mix_effect: float
+
+
 class GoldReport(BaseModel):
     built: bool
     checks: list[CheckResult] = []
     tables: dict[str, int] = {}
     seconds: float = 0.0
     unchanged_since: datetime | None = None
+    bridge: list[BridgeRow] = []
 
     @property
     def ok(self) -> bool:
@@ -92,6 +110,16 @@ class GoldReport(BaseModel):
             lines += [f"Built {len(self.tables)} tables in {self.seconds:.0f} s.", ""]
         lines += ["| check | result | detail |", "|---|---|---|"]
         lines += [f"| {c.name} | {c.status.upper()} | {c.detail} |" for c in self.checks]
+        if self.bridge:
+            lines += ["", "Revenue bridge (sales to licensed stores):", "",
+                      "| comparison | previous | current | change | volume | price | mix |",
+                      "|---|---|---|---|---|---|---|"]  # fmt: skip
+            lines += [
+                f"| {b.comparison} | {_money(b.previous_sales)} | {_money(b.current_sales)} "
+                f"| {_money(b.total_change)} | {_money(b.volume_effect)} "
+                f"| {_money(b.price_effect)} | {_money(b.mix_effect)} |"
+                for b in self.bridge
+            ]
         lines.append("")
         lines.append(
             "All Gold checks passed."
@@ -102,10 +130,12 @@ class GoldReport(BaseModel):
 
 
 def code_fingerprint() -> str:
-    """Hash of the SQL and table list, so a code change rebuilds Gold when Silver is unchanged."""
+    """Hash of the SQL, table list and the Python that shapes Gold, so a code change rebuilds it."""
     digest = hashlib.sha256()
     for name in SQL_FILES:
         digest.update((SQL_DIR / name).read_bytes())
+    for path in PYTHON_FILES:
+        digest.update(path.read_bytes())
     digest.update(",".join(TABLES).encode())
     return digest.hexdigest()
 
@@ -242,7 +272,14 @@ def build_iowa_gold(
             for name in SQL_FILES:
                 for statement in _statements((SQL_DIR / name).read_text()):
                     con.execute(statement)
-            report = GoldReport(built=True, checks=run_gold_checks(con))
+            report = GoldReport(built=True, checks=run_gold_checks(con, inputs.sales))
+            columns = ", ".join(BridgeRow.model_fields)
+            report.bridge = [
+                BridgeRow(**dict(zip(BridgeRow.model_fields, row, strict=True)))
+                for row in con.execute(
+                    f"SELECT {columns} FROM revenue_bridge ORDER BY current_end, comparison"
+                ).fetchall()
+            ]
             if report.ok:
                 report.tables = _publish(
                     con, settings.storage_root, store, fingerprint, inputs, report.checks

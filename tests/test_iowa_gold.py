@@ -1,4 +1,5 @@
 from datetime import UTC, date, datetime
+from decimal import Decimal
 
 import polars as pl
 import pytest
@@ -118,7 +119,9 @@ def test_a_failed_check_keeps_the_previous_gold(tmp_path, monkeypatch):
     assert first.ok
     before = read_gold_manifest(store).built_at
     monkeypatch.setattr(
-        build, "run_gold_checks", lambda con: [CheckResult(name="x", status="fail", detail="y")]
+        build,
+        "run_gold_checks",
+        lambda con, silver_sales: [CheckResult(name="x", status="fail", detail="y")],
     )
 
     report = build_iowa_gold(settings, store, force=True)
@@ -215,6 +218,36 @@ def test_checks_warn_on_stores_without_a_county_and_fail_on_untiered_rows():
                 " 1.0 AS liters")  # fmt: skip
     con.execute("CREATE TABLE county_week AS SELECT 'x' AS county_fips")
     con.execute("CREATE TABLE dim_county AS SELECT 'x' AS county_fips")
-    status = {c.name: c.status for c in run_gold_checks(con)}
+    con.execute(
+        "CREATE TABLE revenue_bridge AS SELECT 'x' AS comparison, 'calendar' AS kind,"
+        " DATE '2025-12-31' AS current_end, 0::DECIMAL(18,2) AS current_sales,"
+        " 0::DECIMAL(18,2) AS previous_sales,"
+        " 0.0 AS volume_effect, 0.0 AS price_effect, 0.0 AS mix_effect, 0.0 AS total_change"
+        " WHERE false"
+    )
+    con.execute(
+        "CREATE TABLE store_scorecard AS SELECT 'x' AS comparison,"
+        " 0::DECIMAL(18,2) AS current_sales, 0::DECIMAL(18,2) AS previous_sales WHERE false"
+    )
+    status = {c.name: c.status for c in run_gold_checks(con, {})}
     assert status["stores_have_a_county"] == "warn"
     assert status["price_tiers_cover_every_line"] == "fail"
+
+
+def test_the_code_fingerprint_covers_the_python_that_shapes_gold(monkeypatch, tmp_path):
+    before = build.code_fingerprint()
+    extra = tmp_path / "shape.py"
+    extra.write_text("x = 1")
+    monkeypatch.setattr(build, "PYTHON_FILES", (*build.PYTHON_FILES, extra))
+    assert build.code_fingerprint() != before
+
+
+def test_report_money_puts_the_sign_before_the_dollar_sign():
+    row = build.BridgeRow(
+        comparison="year_2025", current_sales=Decimal("100"), previous_sales=Decimal("22401230"),
+        total_change=-22401130.4, volume_effect=-0.3, price_effect=-5.0, mix_effect=0.2,
+    )  # fmt: skip
+    text = build.GoldReport(built=True, bridge=[row]).to_markdown()
+    assert "-$22,401,130" in text
+    assert "$-" not in text
+    assert "-$0" not in text
