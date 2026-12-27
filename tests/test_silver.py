@@ -1,3 +1,4 @@
+import io
 from datetime import UTC, datetime
 
 import polars as pl
@@ -10,7 +11,9 @@ from demandpulse.ingest.silver import (
     build_silver_years,
     read_silver_manifest,
     read_silver_year,
+    silver_files,
     silver_key,
+    silver_prefix,
 )
 from demandpulse.storage import LocalStore
 from iowa_factory import FakeHub, line, standard_year
@@ -70,3 +73,38 @@ def test_a_year_without_bronze_is_reported_not_raised(lake):
     assert report.built == [2026]
     assert "ingest it first" in report.failed[2025]
     assert not report.ok
+
+
+def _year_2026(tmp_path, parts, now=datetime(2026, 12, 10, 14, 0, tzinfo=UTC), store=None):
+    store = store or LocalStore(tmp_path / "lake")
+    fake = FakeHub()
+    fake.publish(parts)
+    ingest_year(YearSource(year=2026, dataset_id=1263), store, opener=fake, now=now,
+                full_refresh=True)  # fmt: skip
+    build_silver_year(2026, store)
+    return store
+
+
+def test_read_silver_year_reads_only_the_files_the_manifest_lists(tmp_path):
+    store = _year_2026(tmp_path, standard_year())
+    stray = io.BytesIO()
+    read_silver_year(store, 2026).head(1).write_parquet(stray)
+    store.write_bytes(silver_key(2026, 7), stray.getvalue())
+
+    assert silver_files(store, 2026) == [silver_key(2026, 1), silver_key(2026, 2)]
+    assert read_silver_year(store, 2026).height == 4
+
+
+def test_read_silver_year_without_a_manifest_raises(tmp_path):
+    with pytest.raises(FileNotFoundError, match="no Silver manifest"):
+        read_silver_year(LocalStore(tmp_path / "lake"), 2026)
+
+
+def test_a_rebuild_with_fewer_months_drops_the_old_month_files(tmp_path):
+    store = _year_2026(tmp_path, standard_year())
+    later = datetime(2026, 12, 11, 14, 0, tzinfo=UTC)
+    _year_2026(tmp_path, [[line(day="2026-01-05")]], now=later, store=store)
+
+    keys = [k for k in store.list_keys(silver_prefix(2026)) if k.endswith(".parquet")]
+    assert keys == [silver_key(2026, 1)]
+    assert silver_files(store, 2026) == [silver_key(2026, 1)]

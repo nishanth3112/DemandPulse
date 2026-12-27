@@ -69,8 +69,16 @@ def read_silver_manifest(store: Store, year: int) -> SilverManifest | None:
     return SilverManifest.model_validate_json(store.read_bytes(key))
 
 
+def silver_files(store: Store, year: int) -> list[str]:
+    manifest = read_silver_manifest(store, year)
+    if manifest is None:
+        raise FileNotFoundError(f"{year}: no Silver manifest; build Silver first")
+    return [silver_key(year, month) for month in manifest.months]
+
+
 def read_silver_year(store: Store, year: int) -> pl.DataFrame:
-    keys = [k for k in store.list_keys(silver_prefix(year)) if k.endswith(".parquet")]
+    # Only what the manifest lists: a rebuild deletes the manifest before it touches the files.
+    keys = silver_files(store, year)
     return pl.concat([pl.read_parquet(io.BytesIO(store.read_bytes(k))) for k in keys])
 
 
