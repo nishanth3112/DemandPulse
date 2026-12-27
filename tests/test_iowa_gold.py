@@ -153,7 +153,7 @@ def tiny_lake(tmp_path):
     # (price, ml, category): one line per invoice, all on Monday 2026-01-05
     specs = [
         ("14.99", 750, "1011200"), ("15", 750, "1031100"), ("40", 1750, "1091100"),
-        ("20", 375, ""), ("50", 750, "1011200"),
+        ("20", 375, ""), ("50", 750, "1011200"), ("30", 750, "1031100"),
     ]  # fmt: skip
     lines = [
         line(
@@ -183,6 +183,7 @@ def test_tiers_and_families_follow_the_spec_definitions(tmp_path):
         ("other", "standard", 3),  # 40 per 1750 ml = 17.14 per 750 ml
         ("other", "premium", 4),  # 20 per 375 ml = 40 per 750 ml, empty category
         ("whiskey", "super-premium", 5),  # 50
+        ("vodka", "premium", 6),  # exactly 30 is premium
     }
     categories = dict(gold(root, "dim_category").select("category_code", "family").iter_rows())
     assert categories == {"1011200": "whiskey", "1031100": "vodka", "1091100": "other"}
@@ -234,12 +235,22 @@ def test_checks_warn_on_stores_without_a_county_and_fail_on_untiered_rows():
     assert status["price_tiers_cover_every_line"] == "fail"
 
 
-def test_the_code_fingerprint_covers_the_python_that_shapes_gold(monkeypatch, tmp_path):
+def test_the_code_fingerprint_covers_every_file_of_the_package(monkeypatch, tmp_path):
+    (tmp_path / "sql").mkdir()
+    (tmp_path / "a.py").write_text("x = 1")
+    monkeypatch.setattr(build, "PACKAGE_DIR", tmp_path)
     before = build.code_fingerprint()
-    extra = tmp_path / "shape.py"
-    extra.write_text("x = 1")
-    monkeypatch.setattr(build, "PYTHON_FILES", (*build.PYTHON_FILES, extra))
-    assert build.code_fingerprint() != before
+    (tmp_path / "sql" / "q.sql").write_text("SELECT 1")
+    with_sql = build.code_fingerprint()
+    (tmp_path / "a.py").write_text("x = 2")
+    assert len({before, with_sql, build.code_fingerprint()}) == 3
+
+
+def test_a_silver_only_rebuild_rebuilds_gold(tmp_path):
+    settings, store = make_lake(tmp_path / "lake")
+    assert build_iowa_gold(settings, store).built
+    assert build_silver_year(2026, store, force=True) is not None
+    assert build_iowa_gold(settings, store).built
 
 
 def test_report_money_puts_the_sign_before_the_dollar_sign():

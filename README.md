@@ -111,7 +111,7 @@ uv run demandpulse sources                                     # the yearly Iowa
 gh workflow run "Ingest Iowa data"                             # every year Iowa changed
 gh workflow run "Ingest Iowa data" -f years=2026 -f full_refresh=true
 uv run demandpulse iowa-demo --out /tmp/iowa-demo                # synthetic lake + Gold, offline
-uv run demandpulse --local-root /tmp/iowa-demo iowa-gold build   # rebuild that demo's Gold
+uv run demandpulse --local-root /tmp/iowa-demo iowa-gold build --force   # force it: unchanged Silver skips the build
 ```
 
 Each year of Iowa Liquor Sales is one zip on the Iowa Data Hub. Bronze streams it unchanged into

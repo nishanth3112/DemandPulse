@@ -183,8 +183,8 @@ weeks has size band `inactive`. Vendor concentration and risers and fallers are 
 population; weeks after 2025 use the 2025 estimate. Lifecycle also has "opened and closed" (a store
 that opened and closed within the data); size band also has "inactive" (no sales in the last 52
 weeks). Price tiers are half-open: exactly $15 is standard, exactly $30 premium and exactly $50
-super-premium. Gold also rebuilds when its own code changes: a hash of its SQL, table list, calendar
-and Census modules is part of the "unchanged" check.
+super-premium. Gold also rebuilds when its own code changes: a hash of every file of the
+iowa_gold package (code and SQL) is part of the "unchanged" check.
 
 ## 6. Phase 3: forecasting and risk
 

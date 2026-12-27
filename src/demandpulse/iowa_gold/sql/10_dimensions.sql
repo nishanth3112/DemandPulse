@@ -103,10 +103,10 @@ SELECT
     -- Stores order every one or two weeks, so 8 quiet weeks at either end of the data mark an
     -- opening or a closing rather than a gap between orders.
     CASE
-        WHEN d.first_week > p.first_week + INTERVAL 8 WEEK
-            AND d.last_week < p.last_week - INTERVAL 8 WEEK THEN 'opened and closed'
-        WHEN d.first_week > p.first_week + INTERVAL 8 WEEK THEN 'opened'
-        WHEN d.last_week < p.last_week - INTERVAL 8 WEEK THEN 'closed'
+        WHEN d.first_week >= p.first_week + INTERVAL 8 WEEK
+            AND d.last_week <= p.last_week - INTERVAL 8 WEEK THEN 'opened and closed'
+        WHEN d.first_week >= p.first_week + INTERVAL 8 WEEK THEN 'opened'
+        WHEN d.last_week <= p.last_week - INTERVAL 8 WEEK THEN 'closed'
         ELSE 'open throughout'
     END AS lifecycle,
     CAST(d.recent_sales AS DECIMAL(18, 2)) AS sales_last_52w,

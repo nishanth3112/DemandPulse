@@ -3,7 +3,8 @@
 Gold sits beside the dunnhumby warehouse, under gold/iowa/, until Phase 4 retires the old one.
 A build reads only years whose Silver was built from the current Bronze. It runs its checks before
 publishing; only when every check passes does it replace the tables under gold/iowa/ and write
-gold/iowa/_manifest.json, last. A failed build therefore never replaces good Gold.
+gold/iowa/_manifest.json, last. A failed check never replaces good Gold; a publish interrupted
+part-way leaves no manifest, so readers ignore the files and the next run rebuilds.
 """
 
 import hashlib
@@ -36,10 +37,9 @@ from demandpulse.storage import Store
 
 logger = logging.getLogger(__name__)
 
-SQL_DIR = Path(__file__).parent / "sql"
+PACKAGE_DIR = Path(__file__).parent
+SQL_DIR = PACKAGE_DIR / "sql"
 SQL_FILES = ("10_dimensions.sql", "20_weekly_marts.sql", "30_comparisons.sql")
-# Weeks, windows and population are computed in Python, so they belong to the fingerprint too.
-PYTHON_FILES = (Path(__file__).parent / "calendar.py", Path(__file__).parent / "reference.py")
 GOLD_PREFIX = "gold/iowa"
 GOLD_MANIFEST_KEY = f"{GOLD_PREFIX}/_manifest.json"
 BRONZE_MANIFESTS = "bronze/iowa/_manifests/"
@@ -54,7 +54,7 @@ THREADS = 4
 
 
 class SilverInputs(BaseModel):
-    years: dict[int, str] = {}  # year -> SHA-256 of the Bronze zip its Silver was built from
+    years: dict[int, str] = {}  # year -> Bronze SHA-256 and Silver build time
     files: list[str] = []
     sales: dict[int, Decimal] = {}
     coverage_end: date | None = None
@@ -63,7 +63,8 @@ class SilverInputs(BaseModel):
 
 class GoldManifest(BaseModel):
     built_at: datetime
-    inputs: dict[str, str]
+    years: dict[int, str]  # year -> Bronze SHA-256 and Silver build time
+    code: str
     coverage_end: date
     first_week: date
     last_week: date
@@ -130,13 +131,12 @@ class GoldReport(BaseModel):
 
 
 def code_fingerprint() -> str:
-    """Hash of the SQL, table list and the Python that shapes Gold, so a code change rebuilds it."""
+    """Hash of every code and SQL file in this package, so any change to Gold's code rebuilds it."""
     digest = hashlib.sha256()
-    for name in SQL_FILES:
-        digest.update((SQL_DIR / name).read_bytes())
-    for path in PYTHON_FILES:
+    files = [*PACKAGE_DIR.rglob("*.py"), *PACKAGE_DIR.glob("sql/*.sql")]
+    for path in sorted(files, key=lambda p: p.relative_to(PACKAGE_DIR).as_posix()):
+        digest.update(path.relative_to(PACKAGE_DIR).as_posix().encode())
         digest.update(path.read_bytes())
-    digest.update(",".join(TABLES).encode())
     return digest.hexdigest()
 
 
@@ -157,7 +157,8 @@ def silver_inputs(store: Store) -> SilverInputs:
         elif silver.bronze_sha256 != bronze.sha256:
             inputs.problems.append(f"{year}: Silver is older than Bronze; run silver")
         else:
-            inputs.years[year] = bronze.sha256
+            # built_at changes on `silver --force`, which keeps the same Bronze.
+            inputs.years[year] = f"{bronze.sha256}:{silver.built_at.isoformat()}"
             inputs.files += [silver_key(year, month) for month in silver.months]
             inputs.sales[year] = silver.sales_usd
             end = bronze.coverage_end
@@ -222,7 +223,7 @@ def _publish(
     con: duckdb.DuckDBPyConnection,
     lake_root: str,
     store: Store,
-    fingerprint: dict[str, str],
+    code: str,
     inputs: SilverInputs,
     checks: list[CheckResult],
 ) -> dict[str, int]:
@@ -238,7 +239,8 @@ def _publish(
     first_week, last_week = con.execute("SELECT first_week, last_week FROM params").fetchone()
     manifest = GoldManifest(
         built_at=datetime.now(UTC),
-        inputs=fingerprint,
+        years=inputs.years,
+        code=code,
         coverage_end=inputs.coverage_end,
         first_week=first_week,
         last_week=last_week,
@@ -259,9 +261,13 @@ def build_iowa_gold(
         failed = CheckResult(name="inputs_current", status="fail", detail=detail)
         return GoldReport(built=False, checks=[failed])
     previous = read_gold_manifest(store)
-    fingerprint = {str(year): sha for year, sha in inputs.years.items()}
-    fingerprint["code"] = code_fingerprint()
-    if previous is not None and previous.inputs == fingerprint and not force:
+    code = code_fingerprint()
+    if (
+        previous is not None
+        and previous.years == inputs.years
+        and previous.code == code
+        and not force
+    ):
         return GoldReport(built=False, unchanged_since=previous.built_at)
 
     population = county_population(store, opener)
@@ -282,7 +288,7 @@ def build_iowa_gold(
             ]
             if report.ok:
                 report.tables = _publish(
-                    con, settings.storage_root, store, fingerprint, inputs, report.checks
+                    con, settings.storage_root, store, code, inputs, report.checks
                 )
             else:
                 report.built = False

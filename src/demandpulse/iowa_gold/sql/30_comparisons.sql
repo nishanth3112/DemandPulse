@@ -20,6 +20,9 @@ WITH per_store AS (
     FROM lines l
     JOIN dim_window w ON l.ordered_on BETWEEN w.previous_start AND w.current_end
     GROUP BY w.comparison, l.store_no
+    -- The join range spans the gap between periods; a store trading only there has no row.
+    HAVING current_sales IS NOT NULL OR previous_sales IS NOT NULL
+        OR current_liters IS NOT NULL OR previous_liters IS NOT NULL
 )
 SELECT
     s.comparison,
