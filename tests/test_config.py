@@ -10,9 +10,13 @@ from demandpulse.logging_setup import configure_logging
 
 def test_defaults_when_env_is_empty():
     settings = Settings.from_env({})
-    assert settings.aws_profile == "demandpulse"
+    assert settings.aws_profile is None
     assert settings.aws_region == "us-east-1"
     assert settings.s3_bucket is None
+
+
+def test_aws_profile_is_read_when_set():
+    assert Settings.from_env({"AWS_PROFILE": "demandpulse"}).aws_profile == "demandpulse"
 
 
 def test_s3_bucket_becomes_storage_root():
@@ -29,7 +33,7 @@ def test_local_root_becomes_storage_root(tmp_path):
 def test_empty_strings_are_treated_as_unset():
     settings = Settings.from_env({"DEMANDPULSE_S3_BUCKET": "", "AWS_PROFILE": ""})
     assert settings.s3_bucket is None
-    assert settings.aws_profile == "demandpulse"
+    assert settings.aws_profile is None
 
 
 def test_both_storage_targets_are_rejected():

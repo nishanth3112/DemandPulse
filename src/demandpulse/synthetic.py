@@ -14,8 +14,6 @@ from pathlib import Path
 import numpy as np
 import polars as pl
 
-from demandpulse.ingest.schema import TRANSACTION_SCHEMA
-
 SOURCE = "synthetic"
 FIRST_MONDAY = date(2006, 4, 10)
 FIRST_FISCAL_WEEK = (2006, 7)
@@ -31,6 +29,34 @@ LOYALTY_SHARE = 0.75
 LATE_OPENING = (4, 30)
 CLOSURE = (6, 80)
 LEVEL_SHIFT = (8, 90, 0.55)
+
+
+# The dunnhumby-shaped Silver schema the Gold marts still read; Phase 2 replaces it with Iowa's.
+TRANSACTION_SCHEMA: dict[str, pl.DataType] = {
+    "shop_week": pl.Int32(),
+    "shop_date": pl.Date(),
+    "shop_weekday": pl.Int8(),
+    "shop_hour": pl.Int8(),
+    "quantity": pl.Int32(),
+    # Exact decimals so Bronze/Silver reconciliation does not drift on float rounding.
+    "spend": pl.Decimal(12, 2),
+    "prod_code": pl.String(),
+    "prod_code_10": pl.String(),
+    "prod_code_20": pl.String(),
+    "prod_code_30": pl.String(),
+    "prod_code_40": pl.String(),
+    "cust_code": pl.String(),
+    "seg_1": pl.String(),
+    "seg_2": pl.String(),
+    "basket_id": pl.Int64(),
+    "basket_size": pl.String(),
+    "basket_price_sensitivity": pl.String(),
+    "basket_type": pl.String(),
+    "basket_dominant_mission": pl.String(),
+    "store_code": pl.String(),
+    "store_format": pl.String(),
+    "store_region": pl.String(),
+}
 
 
 @dataclass(frozen=True)

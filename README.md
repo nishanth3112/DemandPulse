@@ -102,15 +102,20 @@ Data is never committed. The pipeline streams the public zips over HTTP and writ
 
 ## Data pipeline
 
+Real data is processed only in GitHub Actions, never on a laptop. The **Ingest Iowa data** workflow
+streams each year that Iowa changed from the Iowa Data Hub into the private S3 bucket, builds Silver
+and posts the quality report on the run's summary page.
+
 ```bash
-uv run demandpulse sources
-uv run demandpulse run sample-5k-customers      # ingest -> Silver -> quality report
-uv run demandpulse --local-root /tmp/lake run sample-5k-customers   # no AWS needed
+uv run demandpulse sources                                     # the yearly Iowa datasets
+gh workflow run "Ingest Iowa data"                             # every year Iowa changed
+gh workflow run "Ingest Iowa data" -f years=2026 -f full_refresh=true
 ```
 
-Zips are streamed over HTTP and converted to Bronze and Silver Parquet one week at a time, with
-resumable manifests and a reconciliation report. Details, verified data findings and results
-are in [docs/data-pipeline.md](docs/data-pipeline.md).
+Each year of Iowa Liquor Sales is one zip on the Iowa Data Hub. Bronze streams it unchanged into
+storage when Iowa's row count or coverage date changed; Silver writes typed Parquet by month; the
+quality report checks each year against Iowa's own row count. The rest of this README still
+describes the dunnhumby build, which Phases 2–6 replace.
 
 ## Analytics warehouse (Gold)
 
@@ -196,11 +201,11 @@ cp .env.example .env     # then fill in the values
 uv run pytest
 ```
 
-Configuration is read from environment variables (`uv run --env-file .env ...`). AWS credentials come from the named profile (`AWS_PROFILE`, default `demandpulse`) and are never stored in this repo.
+Configuration is read from environment variables (`uv run --env-file .env ...`). AWS credentials come from the named profile (`AWS_PROFILE`, for example `demandpulse`) or, in GitHub Actions, from the workflow's OIDC role, and are never stored in this repo.
 
 | Variable | Purpose |
 |---|---|
-| `AWS_PROFILE`, `AWS_REGION` | AWS profile and region (default `us-east-1`) |
+| `AWS_PROFILE`, `AWS_REGION` | AWS profile (unset in GitHub Actions) and region (default `us-east-1`) |
 | `DEMANDPULSE_S3_BUCKET` | Private bucket holding Bronze/Silver Parquet |
 | `DEMANDPULSE_LOCAL_DATA_ROOT` | Local directory instead of S3 (set one, not both) |
 | `DEMANDPULSE_LOG_LEVEL`, `DEMANDPULSE_LOG_FORMAT` | Log level, and `text` or `json` (one object per line on stderr) |

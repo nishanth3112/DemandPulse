@@ -1,216 +1,106 @@
-import io
-import zipfile
-from decimal import Decimal
+from datetime import UTC, datetime
 
-import polars as pl
-import pytest
-
-from demandpulse.ingest.bronze import bronze_key, ingest_source
-from demandpulse.ingest.schema import normalize_calendar, normalize_transactions
-from demandpulse.ingest.silver import (
-    SilverManifest,
-    build_silver,
-    silver_key,
-    silver_manifest_key,
-    transform,
-)
-from demandpulse.quality import run_quality_checks, week_violations
+from demandpulse.ingest.bronze import ingest_year
+from demandpulse.ingest.registry import YearSource
+from demandpulse.ingest.silver import build_silver_year
+from demandpulse.quality import check_year, run_quality
 from demandpulse.storage import LocalStore
+from iowa_factory import FakeHub, line, standard_year
+
+Y2026 = YearSource(year=2026, dataset_id=1263)
+NOW = datetime(2026, 12, 10, 14, 0, tzinfo=UTC)
 
 
-@pytest.fixture
-def clean_week(week_csv, calendar_csv):
-    bronze = normalize_transactions(week_csv(200607, "20060412").encode())
-    silver, _ = transform(bronze, normalize_calendar(calendar_csv.encode()))
-    return silver
+def build(tmp_path, parts, num_rows=None):
+    store = LocalStore(tmp_path / "lake")
+    fake = FakeHub()
+    fake.publish(parts, num_rows=num_rows)
+    ingest_year(Y2026, store, opener=fake, now=NOW)
+    build_silver_year(2026, store)
+    return store
 
 
-def nonzero(violations):
-    return {k: v for k, v in violations.items() if v}
+def status(result, name):
+    return next(c for c in result.checks if c.name == name).status
 
 
-def test_clean_week_has_no_violations(clean_week):
-    assert nonzero(week_violations(clean_week)) == {}
+def detail(result, name):
+    return next(c for c in result.checks if c.name == name).detail
 
 
-@pytest.mark.parametrize(
-    ("mutation", "expected_key"),
-    [
-        (pl.col("quantity") * 0, "nonpositive_quantity"),
-        (pl.col("spend") * -1, "negative_spend"),
-    ],
-)
-def test_numeric_rules_flag_bad_values(clean_week, mutation, expected_key):
-    column = "quantity" if expected_key == "nonpositive_quantity" else "spend"
-    bad = clean_week.with_columns(mutation.alias(column))
-    assert week_violations(bad)[expected_key] == 3
+def test_a_clean_year_passes_with_returns_noted(tmp_path):
+    result = check_year(build(tmp_path, standard_year()), 2026)
+    assert result.ok
+    assert result.rows == 4
+    assert status(result, "row_count_matches_iowa") == "pass"
+    assert status(result, "prices_finite") == "pass"
+    assert detail(result, "not_shrunk").startswith("first build; now 4 rows")
+    returns = next(c for c in result.checks if c.name == "returns")
+    assert returns.status == "pass"
+    assert "1 return line" in returns.detail
 
 
-def test_zero_spend_is_counted_separately(clean_week):
-    bad = clean_week.with_columns(spend=pl.col("spend") * 0)
-    assert week_violations(bad)["zero_spend"] == 3
-    assert week_violations(bad)["negative_spend"] == 0
-
-
-def test_unexpected_category_values_are_flagged(clean_week):
-    bad = clean_week.with_columns(basket_dominant_mission=pl.lit("Non Food"))
-    assert week_violations(bad)["unexpected_basket_dominant_mission"] == 3
-
-
-def test_out_of_range_weekday_and_hour(clean_week):
-    bad = clean_week.with_columns(
-        shop_weekday=pl.lit(9, dtype=pl.Int8), shop_hour=pl.lit(24, dtype=pl.Int8)
+def test_rows_differing_from_iowa_fail(tmp_path):
+    result = check_year(build(tmp_path, standard_year(), num_rows=5), 2026)
+    assert status(result, "row_count_matches_iowa") == "fail"
+    assert "demandpulse ingest --full-refresh --years 2026" in detail(
+        result, "row_count_matches_iowa"
     )
-    violations = week_violations(bad)
-    assert violations["weekday_out_of_range"] == 3
-    assert violations["hour_out_of_range"] == 3
+    assert not result.ok
 
 
-def test_date_outside_calendar_week_is_flagged(clean_week):
-    bad = clean_week.with_columns(shop_date=pl.date(2007, 1, 1))
-    assert week_violations(bad)["date_outside_week"] == 3
+def test_rows_dated_outside_the_year_fail(tmp_path):
+    parts = [[line(day="2026-01-05"), line(invoice="INV-8", day="2025-12-31")]]
+    assert status(check_year(build(tmp_path, parts), 2026), "dates_inside_year") == "fail"
 
 
-def test_missing_calendar_week_counts_as_outside(clean_week):
-    bad = clean_week.with_columns(week_start=pl.lit(None, dtype=pl.Date))
-    assert week_violations(bad)["date_outside_week"] == 3
+def test_missing_county_above_one_percent_fails(tmp_path):
+    parts = [[line(), line(invoice="INV-2", county_fips="", county="")]]
+    result = check_year(build(tmp_path, parts), 2026)
+    assert status(result, "county_present") == "fail"
 
 
-def test_basket_split_across_stores_is_flagged(clean_week):
-    stores = ["STORE00001", "STORE00009", "STORE00002"]
-    bad = clean_week.with_columns(store_code=pl.Series(stores))
-    assert week_violations(bad)["baskets_with_multiple_stores"] == 1
+def test_multi_county_stores_and_identical_rows_only_warn(tmp_path):
+    parts = [[line(), line(), line(invoice="INV-2", county_fips="19061", county="DUBUQUE")]]
+    result = check_year(build(tmp_path, parts), 2026)
+    assert status(result, "store_single_county") == "warn"
+    assert status(result, "identical_rows") == "warn"
+    assert result.ok
 
 
-def test_duplicate_basket_product_pairs_are_counted(clean_week):
-    bad = clean_week.with_columns(prod_code=pl.lit("PRD1"))
-    assert week_violations(bad)["duplicate_basket_product"] == 1
+def test_a_smaller_rebuild_than_last_time_fails(tmp_path):
+    store = build(tmp_path, standard_year())
+    fake = FakeHub()
+    fake.publish(standard_year()[:1])
+    ingest_year(Y2026, store, opener=fake, full_refresh=True, now=NOW.replace(day=11))
+    build_silver_year(2026, store)
+    result = check_year(store, 2026)
+    assert status(result, "not_shrunk") == "fail"
+    assert "demandpulse silver --force --years 2026" in detail(result, "not_shrunk")
 
 
-def test_null_key_values_are_counted(clean_week):
-    bad = clean_week.with_columns(prod_code=pl.lit(None, dtype=pl.String))
-    assert week_violations(bad)["null_key_values"] == 3
+def test_a_line_without_a_finite_price_fails(tmp_path):
+    # no retail price and zero bottles: the sales / bottles fallback is 0 / 0 = NaN
+    parts = [[line(), line(invoice="INV-2", bottles=0, dollars="0", price="")]]
+    result = check_year(build(tmp_path, parts), 2026)
+    assert status(result, "prices_finite") == "fail"
+    assert detail(result, "prices_finite").startswith("1 rows with a missing or non-finite price")
 
 
-@pytest.fixture
-def lake(make_zip, tmp_path):
-    store = LocalStore(tmp_path / "lake")
-    source = make_zip()
-    ingest_source(source, store, sleep=lambda _: None)
-    build_silver(source.name, store)
-    return store, source
-
-
-def statuses(report):
-    return {c.name: c.status for c in report.checks}
-
-
-def test_clean_pipeline_output_passes_every_check(lake):
-    store, source = lake
-    report = run_quality_checks(source.name, store)
-
-    failing = {k: v for k, v in statuses(report).items() if v == "fail"}
-    assert failing == {}
-    assert report.ok
-    assert report.weeks_checked == 2
-    assert report.rows == 6
-    assert report.baskets == 4
-    assert str(report.spend_total) == "19.00"
-    assert report.loyalty_row_share == pytest.approx(4 / 6)
-    # Week 200608 sits between the two data weeks in the calendar but has no data.
-    assert statuses(report)["calendar_gaps"] == "warn"
-    assert store.exists(f"quality/{source.name}/report.json")
-    assert "| check | status |" in store.read_bytes(f"quality/{source.name}/report.md").decode()
-
-
-def test_corrupted_silver_spend_is_caught_by_reconciliation(lake):
-    store, source = lake
-    key = silver_key(source.name, 200607)
-    frame = pl.read_parquet(io.BytesIO(store.read_bytes(key)))
-    tampered = frame.with_columns(spend=pl.col("spend") + 1)
-    buffer = io.BytesIO()
-    tampered.write_parquet(buffer)
-    store.write_bytes(key, buffer.getvalue())
-
-    report = run_quality_checks(source.name, store)
-
-    assert statuses(report)["silver_spend_vs_bronze"] == "fail"
+def test_an_unbuilt_year_fails_instead_of_passing_vacuously(tmp_path):
+    report = run_quality([2026], LocalStore(tmp_path / "empty"))
     assert not report.ok
+    assert "## 2026" in report.to_markdown()
+    assert "FAIL" in report.to_markdown()
 
 
-def test_dropped_silver_rows_are_caught(lake):
-    store, source = lake
-    key = silver_key(source.name, 200609)
-    frame = pl.read_parquet(io.BytesIO(store.read_bytes(key)))
-    buffer = io.BytesIO()
-    frame.head(2).write_parquet(buffer)
-    store.write_bytes(key, buffer.getvalue())
-
-    assert statuses(run_quality_checks(source.name, store))["silver_rows_vs_bronze"] == "fail"
-
-
-def test_tampered_bronze_file_is_caught_against_its_manifest(lake):
-    store, source = lake
-    key = bronze_key(source.name, 200607)
-    frame = pl.read_parquet(io.BytesIO(store.read_bytes(key)))
-    buffer = io.BytesIO()
-    frame.head(1).write_parquet(buffer)
-    store.write_bytes(key, buffer.getvalue())
-
-    assert statuses(run_quality_checks(source.name, store))["bronze_file_vs_manifest"] == "fail"
-
-
-def test_week_without_silver_is_reported(make_zip, tmp_path):
-    store = LocalStore(tmp_path / "lake")
-    source = make_zip()
-    ingest_source(source, store, sleep=lambda _: None)
-    build_silver(source.name, store, weeks={200607})
-
-    assert statuses(run_quality_checks(source.name, store))["silver_missing"] == "fail"
-
-
-def test_empty_source_fails(tmp_path):
-    report = run_quality_checks("ghost", LocalStore(tmp_path / "lake"))
-    assert not report.ok
-    assert statuses(report)["has_data"] == "fail"
-
-
-@pytest.fixture
-def lake_with_duplicates(make_zip, week_csv, tmp_path):
-    """Week 200609 contains one exact duplicate of its first data row."""
-    store = LocalStore(tmp_path / "lake")
-    source = make_zip(weeks={200607: "20060412"})
-    week_text = week_csv(200609, "20060428")
-    first_row = week_text.split("\n")[1]
-    with zipfile.ZipFile(tmp_path / "fixture-sample.zip", "a") as zf:
-        zf.writestr("p/transactions_200609.csv", week_text + first_row + "\n")
-    ingest_source(source, store, sleep=lambda _: None)
-    build_silver(source.name, store)
-    return store, source
-
-
-def test_dropped_duplicates_are_reconciled_on_money_and_units(lake_with_duplicates):
-    store, source = lake_with_duplicates
-    manifest = SilverManifest.model_validate_json(
-        store.read_bytes(silver_manifest_key(source.name, 200609))
-    )
-    assert manifest.duplicates_dropped == 1
-    assert manifest.duplicate_spend_dropped == Decimal("3.50")
-    assert manifest.duplicate_quantity_dropped == 2
-
-    report = run_quality_checks(source.name, store)
-
-    assert statuses(report)["silver_rows_vs_bronze"] == "pass"
-    assert statuses(report)["silver_spend_vs_bronze"] == "pass"
-    assert statuses(report)["silver_quantity_vs_bronze"] == "pass"
-
-
-def test_tampering_is_still_caught_in_a_week_with_duplicates(lake_with_duplicates):
-    store, source = lake_with_duplicates
-    key = silver_key(source.name, 200609)
-    frame = pl.read_parquet(io.BytesIO(store.read_bytes(key)))
-    buffer = io.BytesIO()
-    frame.with_columns(spend=pl.col("spend") + 1).write_parquet(buffer)
-    store.write_bytes(key, buffer.getvalue())
-
-    assert statuses(run_quality_checks(source.name, store))["silver_spend_vs_bronze"] == "fail"
+def test_report_lists_every_check(tmp_path):
+    text = run_quality([2026], build(tmp_path, standard_year())).to_markdown()
+    for name in (
+        "row_count_matches_iowa",
+        "silver_matches_bronze",
+        "required_fields",
+        "not_shrunk",
+    ):
+        assert f"| {name} |" in text
+    assert text.endswith("All checks passed.")

@@ -1,64 +1,60 @@
-"""Bronze -> Silver: cleaned, analysis-ready weekly Parquet.
+"""Bronze zip -> Silver Parquet, one file per month of each year.
 
-Silver changes, all lossless or counted:
-  * blank cust_code / seg_1 / seg_2 become null and `is_loyalty` is derived (no-card baskets
-    have no customer);
-  * exact duplicate rows are dropped and counted in the manifest, never silently;
-  * week start/end dates are joined from the calendar.
-`XX` placeholders in basket attributes are kept as-is: they are dunnhumby's "unclassified".
+Layout:
+    silver/iowa/year={year}/month={MM}/part-0.parquet
+    silver/iowa/_manifests/{year}.json      (written last)
 
-Layout mirrors Bronze: silver/source=<name>/shop_week=<YYYYWW>/part-0.parquet plus
-silver/_manifests/<name>/<YYYYWW>.json. A Silver week is rebuilt when its Bronze week was
-re-ingested (the Bronze manifest timestamp is recorded in the Silver manifest).
+A year is rebuilt when its Bronze zip changed (by SHA-256). The old manifest is removed before the
+old files, so an interrupted rebuild leaves no manifest and is simply redone next run.
 """
 
 import io
 import logging
+import zipfile
 from datetime import UTC, datetime
 from decimal import Decimal
 
 import polars as pl
 from pydantic import BaseModel
 
-from demandpulse.ingest.bronze import WeekManifest, bronze_key, calendar_key
+from demandpulse.ingest.bronze import read_bronze_manifest
+from demandpulse.ingest.schema import SchemaError, normalize
 from demandpulse.storage import Store
 
 logger = logging.getLogger(__name__)
 
-NULLABLE_BLANK_COLUMNS = ("cust_code", "seg_1", "seg_2")
+PARQUET_COMPRESSION = "zstd"
 
 
-def silver_key(source: str, week: int) -> str:
-    return f"silver/source={source}/shop_week={week}/part-0.parquet"
+def silver_prefix(year: int) -> str:
+    return f"silver/iowa/year={year}/"
 
 
-def silver_manifest_key(source: str, week: int) -> str:
-    return f"silver/_manifests/{source}/{week}.json"
+def silver_key(year: int, month: int) -> str:
+    return f"{silver_prefix(year)}month={month:02d}/part-0.parquet"
 
 
-def bronze_manifest_prefix(source: str) -> str:
-    return f"bronze/_manifests/{source}/"
+def silver_manifest_key(year: int) -> str:
+    return f"silver/iowa/_manifests/{year}.json"
 
 
 class SilverManifest(BaseModel):
-    source: str
-    shop_week: int
-    parquet_key: str
-    bronze_ingested_at: datetime
-    rows_in: int
-    rows_out: int
-    duplicates_dropped: int
-    duplicate_quantity_dropped: int = 0
-    duplicate_spend_dropped: Decimal = Decimal(0)
-    quantity_sum: int
-    spend_sum: Decimal
+    year: int
+    bronze_sha256: str
+    bronze_zip_key: str
+    members: list[str]
+    rows: int
+    bottles: int
+    sales_usd: Decimal
+    months: list[int]
+    previous_rows: int | None
+    previous_sales_usd: Decimal | None
     built_at: datetime
 
 
 class SilverReport(BaseModel):
-    source: str
-    processed: list[int] = []
-    skipped: list[int] = []
+    built: list[int] = []
+    unchanged: list[int] = []
     failed: dict[int, str] = {}
 
     @property
@@ -66,92 +62,85 @@ class SilverReport(BaseModel):
         return not self.failed
 
 
-def _decimal(value: object) -> Decimal:
-    return Decimal(str(value)) if value is not None else Decimal(0)
-
-
-def _blank_to_null(column: str) -> pl.Expr:
-    stripped = pl.col(column).str.strip_chars()
-    return pl.when(stripped == "").then(None).otherwise(stripped).alias(column)
-
-
-def transform(bronze: pl.DataFrame, calendar: pl.DataFrame) -> tuple[pl.DataFrame, int]:
-    """Return the Silver frame and the number of exact duplicate rows removed."""
-    deduped = bronze.unique(maintain_order=True)
-    dropped = bronze.height - deduped.height
-    weeks = calendar.select(
-        "shop_week",
-        pl.col("date_from").alias("week_start"),
-        pl.col("date_to").alias("week_end"),
-    )
-    silver = (
-        deduped.with_columns([_blank_to_null(c) for c in NULLABLE_BLANK_COLUMNS])
-        .with_columns(is_loyalty=pl.col("cust_code").is_not_null())
-        .join(weeks, on="shop_week", how="left")
-    )
-    return silver, dropped
-
-
-def _read_parquet(store: Store, key: str) -> pl.DataFrame:
-    return pl.read_parquet(io.BytesIO(store.read_bytes(key)))
-
-
-def _is_current(store: Store, source: str, week: int, bronze: WeekManifest) -> bool:
-    key = silver_manifest_key(source, week)
+def read_silver_manifest(store: Store, year: int) -> SilverManifest | None:
+    key = silver_manifest_key(year)
     if not store.exists(key):
-        return False
-    manifest = SilverManifest.model_validate_json(store.read_bytes(key))
-    return manifest.bronze_ingested_at == bronze.ingested_at and store.exists(manifest.parquet_key)
+        return None
+    return SilverManifest.model_validate_json(store.read_bytes(key))
 
 
-def build_silver(source: str, store: Store, *, weeks: set[int] | None = None) -> SilverReport:
-    report = SilverReport(source=source)
-    if not store.exists(calendar_key(source)):
-        raise FileNotFoundError(f"No Bronze calendar for {source}; run Bronze ingestion first")
-    calendar = _read_parquet(store, calendar_key(source))
+def read_silver_year(store: Store, year: int) -> pl.DataFrame:
+    keys = [k for k in store.list_keys(silver_prefix(year)) if k.endswith(".parquet")]
+    return pl.concat([pl.read_parquet(io.BytesIO(store.read_bytes(k))) for k in keys])
 
-    manifests = [
-        WeekManifest.model_validate_json(store.read_bytes(key))
-        for key in store.list_keys(bronze_manifest_prefix(source))
-    ]
-    for bronze in sorted(manifests, key=lambda m: m.shop_week):
-        week = bronze.shop_week
-        if weeks is not None and week not in weeks:
-            continue
-        if _is_current(store, source, week, bronze):
-            report.skipped.append(week)
-            continue
+
+def _read_parts(store: Store, zip_key: str) -> tuple[list[str], pl.DataFrame]:
+    frames: list[pl.DataFrame] = []
+    with store.open_binary(zip_key) as handle, zipfile.ZipFile(handle) as zf:
+        members = sorted(name for name in zf.namelist() if name.endswith(".csv"))
+        if not members:
+            raise SchemaError(f"{zip_key}: no CSV parts")
+        next_line = 1
+        for name in members:
+            with zf.open(name) as part:
+                # Text first: a bad value then fails a strict cast instead of being guessed at.
+                raw = pl.read_csv(part.read(), infer_schema_length=0)
+            frames.append(normalize(raw, next_line))
+            next_line += raw.height
+    return members, pl.concat(frames)
+
+
+def build_silver_year(year: int, store: Store, *, force: bool = False) -> SilverManifest | None:
+    """Rebuild the year if its Bronze zip changed; return the manifest, or None if unchanged."""
+    bronze = read_bronze_manifest(store, year)
+    if bronze is None:
+        raise FileNotFoundError(f"{year}: no Bronze manifest; ingest it first")
+    previous = read_silver_manifest(store, year)
+    if previous is not None and previous.bronze_sha256 == bronze.sha256 and not force:
+        return None
+
+    members, data = _read_parts(store, bronze.zip_key)
+    store.delete_prefix(silver_manifest_key(year))
+    store.delete_prefix(silver_prefix(year))
+    months = sorted(data["ordered_on"].dt.month().unique().to_list())
+    for month in months:
+        part = data.filter(pl.col("ordered_on").dt.month() == month)
+        buffer = io.BytesIO()
+        part.write_parquet(buffer, compression=PARQUET_COMPRESSION)
+        store.write_bytes(silver_key(year, month), buffer.getvalue())
+
+    sales = data["sales_usd"].sum()
+    manifest = SilverManifest(
+        year=year,
+        bronze_sha256=bronze.sha256,
+        bronze_zip_key=bronze.zip_key,
+        members=members,
+        rows=data.height,
+        bottles=int(data["bottles"].sum()),
+        sales_usd=Decimal(str(sales)) if sales is not None else Decimal(0),
+        months=months,
+        previous_rows=previous.rows if previous else None,
+        previous_sales_usd=previous.sales_usd if previous else None,
+        built_at=datetime.now(UTC),
+    )
+    store.write_bytes(silver_manifest_key(year), manifest.model_dump_json(indent=2).encode())
+    logger.info("silver %d: %s rows in %d months", year, f"{data.height:,}", len(months))
+    return manifest
+
+
+def build_silver_years(years: list[int], store: Store, *, force: bool = False) -> SilverReport:
+    report = SilverReport()
+    for year in years:
         try:
-            frame = _read_parquet(store, bronze_key(source, week))
-            silver, dropped = transform(frame, calendar)
-            buffer = io.BytesIO()
-            silver.write_parquet(buffer, compression="zstd")
-            key = silver_key(source, week)
-            store.write_bytes(key, buffer.getvalue())
-            spend = silver["spend"].sum()
-            bronze_spend = frame["spend"].sum()
-            manifest = SilverManifest(
-                source=source,
-                shop_week=week,
-                parquet_key=key,
-                bronze_ingested_at=bronze.ingested_at,
-                rows_in=frame.height,
-                rows_out=silver.height,
-                duplicates_dropped=dropped,
-                duplicate_quantity_dropped=int(frame["quantity"].sum() - silver["quantity"].sum()),
-                duplicate_spend_dropped=_decimal(bronze_spend) - _decimal(spend),
-                quantity_sum=int(silver["quantity"].sum()),
-                spend_sum=_decimal(spend),
-                built_at=datetime.now(UTC),
-            )
-            store.write_bytes(
-                silver_manifest_key(source, week), manifest.model_dump_json().encode()
-            )
-        except (OSError, ValueError, pl.exceptions.PolarsError) as err:
-            logger.error("%s week %d Silver build failed: %s", source, week, err)
-            report.failed[week] = f"{type(err).__name__}: {err}"
+            manifest = build_silver_year(year, store, force=force)
+        except (
+            FileNotFoundError,
+            SchemaError,
+            zipfile.BadZipFile,
+            pl.exceptions.PolarsError,
+        ) as err:
+            logger.error("silver %d failed: %s", year, err)
+            report.failed[year] = f"{type(err).__name__}: {err}"
             continue
-        if dropped:
-            logger.warning("%s week %d: dropped %d exact duplicate rows", source, week, dropped)
-        report.processed.append(week)
+        (report.built if manifest else report.unchanged).append(year)
     return report

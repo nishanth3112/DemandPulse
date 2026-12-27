@@ -1,83 +1,62 @@
-from datetime import date
-from decimal import Decimal
+import datetime as dt
+import io
 
 import polars as pl
 import pytest
 
-from demandpulse.ingest.schema import (
-    TRANSACTION_SCHEMA,
-    SchemaError,
-    normalize_calendar,
-    normalize_transactions,
-)
-
-# Headers copied from the real files: UPPERCASE except seg_1 / seg_2.
-HEADER = (
-    "SHOP_WEEK,SHOP_DATE,SHOP_WEEKDAY,SHOP_HOUR,QUANTITY,SPEND,PROD_CODE,PROD_CODE_10,"
-    "PROD_CODE_20,PROD_CODE_30,PROD_CODE_40,CUST_CODE,seg_1,seg_2,BASKET_ID,BASKET_SIZE,"
-    "BASKET_PRICE_SENSITIVITY,BASKET_TYPE,BASKET_DOMINANT_MISSION,STORE_CODE,STORE_FORMAT,"
-    "STORE_REGION"
-)
-LOYALTY_ROW = (
-    "200609,20060428,6,8,4,6.16,PRD0901015,CL00201,DEP00067,G00021,D00005,CUST0000307323,"
-    "CT,CZ,994100300352033,L,MM,Top Up,Fresh,STORE00001,LS,E02"
-)
-ANONYMOUS_ROW = (
-    "200609,20060429,7,21,1,0.97,PRD0900830,CL00043,DEP00011,G00004,D00002,,,,"
-    "994100300352999,S,XX,XX,XX,STORE00002,SS,W01"
-)
+from demandpulse.ingest.schema import SILVER_SCHEMA, SchemaError, normalize
+from iowa_factory import HEADER, line
 
 
-def csv_of(*rows: str, header: str = HEADER) -> bytes:
-    return ("\n".join([header, *rows]) + "\n").encode()
+def raw(*lines):
+    text = "\n".join([HEADER, *lines]) + "\n"
+    return pl.read_csv(io.BytesIO(text.encode()), infer_schema_length=0)
 
 
-def test_normalizes_names_and_types():
-    frame = normalize_transactions(csv_of(LOYALTY_ROW))
-    assert frame.columns == list(TRANSACTION_SCHEMA)
-    assert dict(frame.schema) == TRANSACTION_SCHEMA
+def test_normalize_types_cleans_and_derives_columns():
+    frame = normalize(raw(line(store="010884", day="2026-02-12")), first_line=7)
+
+    assert dict(frame.schema) == SILVER_SCHEMA
     row = frame.row(0, named=True)
-    assert row["shop_week"] == 200609
-    assert row["shop_date"] == date(2006, 4, 28)
-    assert row["spend"] == Decimal("6.16")
-    assert row["basket_id"] == 994100300352033
+    assert row["line_no"] == 7
+    assert row["store_no"] == 10884
+    assert row["week_start"] == dt.date(2026, 2, 9)  # the Monday of that ISO week
+    assert row["vendor_name"] == "SAZERAC COMPANY INC"  # inner double space collapsed
+    assert row["state_price"] == pytest.approx(21.75)
+    assert row["price_per_liter"] == pytest.approx(29.0)
+    assert str(row["sales_usd"]) == "261.00"
 
 
-def test_blank_customer_fields_are_preserved_as_raw_values_in_bronze():
-    frame = normalize_transactions(csv_of(ANONYMOUS_ROW))
+def test_missing_state_prices_are_derived_from_sales():
+    # 2020 has no state_bottle_cost or state_bottle_retail at all.
+    frame = normalize(raw(line(cost="", price="")), first_line=1)
     row = frame.row(0, named=True)
-    # Bronze stays faithful to the source; blank -> null happens in Silver.
-    assert row["cust_code"] in ("", None)
-    assert row["store_code"] == "STORE00002"
+    assert row["state_cost"] is None
+    assert row["state_price"] == pytest.approx(21.75)
 
 
-def test_missing_column_raises_schema_error():
-    header = HEADER.replace(",SPEND", "")
-    with pytest.raises(SchemaError, match="missing columns"):
-        normalize_transactions(csv_of(header=header))
+def test_returns_keep_their_sign_and_a_positive_price():
+    frame = normalize(raw(line(bottles=-2, dollars="-43.5")), first_line=1)
+    row = frame.row(0, named=True)
+    assert row["bottles"] == -2
+    assert str(row["sales_usd"]) == "-43.50"
+    assert row["state_price"] == pytest.approx(21.75)
 
 
-def test_unexpected_column_raises_schema_error():
-    with pytest.raises(SchemaError, match="unexpected columns"):
-        normalize_transactions(csv_of(LOYALTY_ROW + ",extra", header=HEADER + ",EXTRA"))
+def test_blank_county_and_category_become_null():
+    frame = normalize(raw(line(county_fips="", county="", category="", category_name="")), 1)
+    row = frame.row(0, named=True)
+    assert row["county_fips"] is None
+    assert row["city"] is None
+    assert row["category_code"] is None
 
 
-def test_non_numeric_value_fails_loudly():
-    bad = LOYALTY_ROW.replace(",6.16,", ",abc,")
-    with pytest.raises(pl.exceptions.PolarsError):
-        normalize_transactions(csv_of(bad))
+def test_a_changed_header_is_a_schema_error():
+    bad = raw(line()).rename({"im_desc": "item_description"})
+    with pytest.raises(SchemaError, match="missing columns \\['im_desc'\\]"):
+        normalize(bad, first_line=1)
 
 
-def test_invalid_date_fails_loudly():
-    bad = LOYALTY_ROW.replace("20060428", "20061340")
-    with pytest.raises(pl.exceptions.PolarsError):
-        normalize_transactions(csv_of(bad))
-
-
-def test_calendar_is_typed():
-    frame = normalize_calendar(b"shop_week,date_from,date_to\n200607,20060410,20060416\n")
-    assert frame.row(0, named=True) == {
-        "shop_week": 200607,
-        "date_from": date(2006, 4, 10),
-        "date_to": date(2006, 4, 16),
-    }
+def test_a_bad_number_fails_loudly():
+    with pytest.raises(pl.exceptions.InvalidOperationError):
+        normalize(raw(line(dollars="12.5x")), first_line=1)
