@@ -31,7 +31,7 @@ jobs:
     timeout-minutes: 60
     permissions:
       contents: read
-      id-token: write # GitHub OIDC for demandpulse-github-pipeline (bronze/iowa/ and silver/iowa/ only)
+      id-token: write # GitHub OIDC for demandpulse-github-pipeline (bronze/iowa/, silver/iowa/, gold/iowa/ and reference/)
     steps:
       - name: Check the pipeline secrets
         env:
@@ -54,7 +54,10 @@ jobs:
 
       # Installed before the role's credentials exist: third-party install code never runs with them.
       - name: Install the locked dependencies
-        run: uv sync --locked
+        run: |
+          uv sync --locked
+          # DuckDB fetches its S3 extensions on first use; fetch them now, before credentials exist.
+          uv run --no-sync python -c "import duckdb; c = duckdb.connect(); c.install_extension('httpfs'); c.install_extension('aws')"
 
       - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
         with:
@@ -75,3 +78,11 @@ jobs:
           if [ "$FULL_REFRESH" = "true" ]; then args+=(--full-refresh); fi
           # The quality report (markdown on stdout) becomes the run's summary page; logs stay on stderr.
           uv run --no-sync demandpulse run "${args[@]}" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Build Iowa Gold
+        env:
+          DEMANDPULSE_S3_BUCKET: ${{ secrets.DEMANDPULSE_S3_BUCKET }}
+        run: |
+          set -euo pipefail
+          # Rebuilds only when Silver changed; the report joins the quality report on the summary.
+          uv run --no-sync demandpulse iowa-gold build | tee -a "$GITHUB_STEP_SUMMARY"

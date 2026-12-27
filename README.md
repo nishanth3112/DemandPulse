@@ -110,12 +110,18 @@ and posts the quality report on the run's summary page.
 uv run demandpulse sources                                     # the yearly Iowa datasets
 gh workflow run "Ingest Iowa data"                             # every year Iowa changed
 gh workflow run "Ingest Iowa data" -f years=2026 -f full_refresh=true
+uv run demandpulse iowa-demo --out /tmp/iowa-demo                # synthetic lake + Gold, offline
+uv run demandpulse --local-root /tmp/iowa-demo iowa-gold build --force   # force it: unchanged Silver skips the build
 ```
 
 Each year of Iowa Liquor Sales is one zip on the Iowa Data Hub. Bronze streams it unchanged into
 storage when Iowa's row count or coverage date changed; Silver writes typed Parquet by month; the
-quality report checks each year against Iowa's own row count. The rest of this README still
-describes the dunnhumby build, which Phases 2–6 replace.
+quality report checks each year against Iowa's own row count. Gold (`gold/iowa/`) is then built
+with DuckDB: store, item, vendor, category, county and week dimensions; weekly store, family,
+county, vendor and price-tier marts; a store scorecard; and a revenue bridge splitting each
+period's change in sales to licensed stores into volume, price and mix. It is published only when
+its checks pass. `iowa-demo` runs the same code on invented data. The rest of this README still
+describes the dunnhumby build, which Phases 3–6 replace.
 
 ## Analytics warehouse (Gold)
 

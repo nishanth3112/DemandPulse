@@ -72,3 +72,24 @@ def test_the_job_ends_before_the_role_session_does():
 
 def test_the_concurrency_group_is_ingest_iowa():
     assert load()["concurrency"]["group"] == "ingest-iowa"
+
+
+def test_gold_is_built_after_the_ingest_with_its_failures_visible():
+    names = [s.get("name", "") for s in steps()]
+    assert names.index("Build Iowa Gold") > names.index("Ingest, build Silver and check quality")
+    gold = next(s for s in steps() if s.get("name") == "Build Iowa Gold")
+    assert "uv run --no-sync demandpulse iowa-gold build" in gold["run"]
+
+
+def test_every_step_that_pipes_to_tee_keeps_pipefail():
+    for step in steps():
+        if "| tee" in step.get("run", ""):
+            assert "set -euo pipefail" in step["run"], step.get("name")
+
+
+def test_duckdb_extensions_are_fetched_before_the_role_credentials_exist():
+    runs = [s.get("run", "") for s in steps()]
+    creds = index_of(lambda s: "configure-aws-credentials" in s.get("uses", ""))
+    for extension in ("httpfs", "aws"):
+        fetch = next(i for i, run in enumerate(runs) if f"install_extension('{extension}')" in run)
+        assert fetch < creds, extension

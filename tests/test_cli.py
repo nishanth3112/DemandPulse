@@ -184,3 +184,37 @@ def test_run_ingests_builds_and_checks_quality(iowa_cli, capsys):
 def test_quality_fails_on_an_empty_lake(iowa_cli):
     run, _, _ = iowa_cli
     assert run("quality", "--years", "2026") == 1
+
+
+def test_iowa_demo_builds_a_synthetic_lake_and_its_gold(tmp_path, capsys):
+    assert cli.main(["iowa-demo", "--out", str(tmp_path / "demo"), "--stores", "6"]) == 0
+    out = capsys.readouterr().out
+    assert "All Gold checks passed." in out
+    assert "Revenue bridge" in out
+    assert (tmp_path / "demo" / "gold" / "iowa" / "_manifest.json").is_file()
+
+
+def test_iowa_gold_build_is_unchanged_on_a_second_run_and_rebuilds_when_forced(tmp_path, capsys):
+    demo = tmp_path / "demo"
+    assert cli.main(["iowa-demo", "--out", str(demo), "--stores", "6"]) == 0
+    capsys.readouterr()
+
+    assert cli.main(["--local-root", str(demo), "iowa-gold", "build"]) == 0
+    assert "Unchanged" in capsys.readouterr().out
+    assert cli.main(["--local-root", str(demo), "iowa-gold", "build", "--force"]) == 0
+    assert "All Gold checks passed." in capsys.readouterr().out
+
+
+def test_iowa_gold_build_fails_on_an_empty_lake(tmp_path, capsys):
+    assert cli.main(["--local-root", str(tmp_path / "empty"), "iowa-gold", "build"]) == 1
+    assert "no Silver years found" in capsys.readouterr().out
+
+
+def test_iowa_demo_refuses_a_directory_that_already_has_files(tmp_path, capsys):
+    lake = tmp_path / "lake"
+    (lake / "bronze").mkdir(parents=True)
+    (lake / "bronze" / "x.json").write_text("{}")
+
+    assert cli.main(["iowa-demo", "--out", str(lake), "--stores", "6"]) == 1
+    assert "not empty" in capsys.readouterr().err
+    assert not (lake / "gold").exists()

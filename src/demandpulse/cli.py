@@ -28,10 +28,12 @@ from demandpulse.ingest.bronze import ingest_years
 from demandpulse.ingest.hub import rows_url
 from demandpulse.ingest.registry import DEFAULT_REGISTRY, load_registry, missing_current_year
 from demandpulse.ingest.silver import build_silver_years
+from demandpulse.ingest.synthetic import write_synthetic_lake
+from demandpulse.iowa_gold.build import build_iowa_gold
 from demandpulse.logging_setup import FORMAT_ENV, LEVEL_ENV, LOG_FORMATS, configure_logging, timed
 from demandpulse.quality import run_quality
 from demandpulse.risk.runner import PRIMARY_MODEL, TOP_K, load_store_weeks, run_risk
-from demandpulse.storage import open_store
+from demandpulse.storage import LocalStore, open_store
 from demandpulse.tableau import DEFAULT_TABLEAU_DIR, export_tableau
 from demandpulse.warehouse.build import STEPS, GoldConfig, build_gold
 from demandpulse.warehouse.checks import CheckOutcome, run_checks
@@ -191,6 +193,20 @@ def build_parser() -> argparse.ArgumentParser:
     risk_run.add_argument("--top-k", type=int, default=TOP_K)
     risk_run.add_argument("--source-glob", default="full-part-*")
     risk_run.add_argument("--work-dir", type=Path, default=Path("data/work"))
+    iowa_gold = commands.add_parser("iowa-gold", help="Iowa Gold marts built from Silver")
+    iowa_gold_commands = iowa_gold.add_subparsers(dest="iowa_gold_command", required=True)
+    iowa_build = iowa_gold_commands.add_parser(
+        "build", help="build, check and publish Iowa Gold when Silver changed"
+    )
+    iowa_build.add_argument(
+        "--force", action="store_true", help="rebuild even if Silver is unchanged"
+    )
+    iowa_demo = commands.add_parser(
+        "iowa-demo",
+        help="write a synthetic Iowa lake and build its Gold (no network, no real data)",
+    )
+    iowa_demo.add_argument("--out", type=Path, required=True)
+    iowa_demo.add_argument("--stores", type=int, default=30)
     return parser
 
 
@@ -439,6 +455,26 @@ def _dispatch(args: argparse.Namespace) -> int:
         return _run_demo(args)
     if args.command == "benchmark":
         return _run_benchmark(args)
+    if args.command == "iowa-gold":
+        settings = _settings(args)
+        report = build_iowa_gold(settings, open_store(settings), force=args.force)
+        print(report.to_markdown())
+        return 0 if report.ok else 1
+    if args.command == "iowa-demo":
+        # Writing into a real lake would mix invented years with real Bronze and Silver.
+        if args.out.exists() and any(args.out.iterdir()):
+            print(
+                f"{args.out} is not empty; iowa-demo writes invented data and only into an "
+                "empty or new directory",
+                file=sys.stderr,
+            )
+            return 1
+        store = LocalStore(args.out)
+        if not write_synthetic_lake(store, stores=args.stores).ok:
+            return 1
+        report = build_iowa_gold(Settings(local_data_root=args.out), store)
+        print(report.to_markdown())
+        return 0 if report.ok else 1
 
     raise AssertionError(f"unhandled command {args.command}")
 

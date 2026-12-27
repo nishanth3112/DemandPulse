@@ -171,6 +171,21 @@ running with no network.
 
 **Removed:** `fct_basket`, basket and customer marts, dunnhumby dimensions.
 
+**Decisions (2026-12-27).** Iowa Gold is built beside the dunnhumby warehouse, under `gold/iowa/`,
+by `demandpulse iowa-gold build` in the same workflow as the ingest; the dunnhumby marts listed
+under "Removed" go in Phase 4, once the site no longer reads them. Comparison windows: `last_13w`
+and `last_52w` (against the same weeks 364 days earlier) and each calendar year against the one
+before, when both are fully published; calendar comparisons use daily dates, so they equal Silver's
+yearly totals. Only full Monday–Sunday weeks enter the weekly marts. A store with no order in its
+first or last 8 weeks of the data counts as opened or closed; a store with no sales in the last 52
+weeks has size band `inactive`. Vendor concentration and risers and fallers are computed from
+`vendor_week` when the site export is built (Phase 4). Census estimates, vintage 2025, give county
+population; weeks after 2025 use the 2025 estimate. Lifecycle also has "opened and closed" (a store
+that opened and closed within the data); size band also has "inactive" (no sales in the last 52
+weeks). Price tiers are half-open: exactly $15 is standard, exactly $30 premium and exactly $50
+super-premium. Gold also rebuilds when its own code changes: a hash of every file of the
+iowa_gold package (code and SQL) is part of the "unchanged" check.
+
 ## 6. Phase 3: forecasting and risk
 
 - Target: weekly `sales_usd` at three levels: all of Iowa, county, store. Horizons 1–13 weeks.
